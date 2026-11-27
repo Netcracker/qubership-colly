@@ -2,6 +2,14 @@
 
 echo "Building Docker images..."
 
+# The services resolve colly-common from the local Maven repository: install the shared
+# module first, because every build below runs inside its own service directory.
+echo "Installing shared modules..."
+if ! mvn -q -pl colly-common install -DskipTests; then
+    echo "✗ Failed to install colly-common"
+    exit 1
+fi
+
 # Build inventory service
 echo "Building envgene-inventory-service..."
 cd envgene-inventory-service

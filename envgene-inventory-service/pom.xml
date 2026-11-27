@@ -44,6 +44,12 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- Shared release log-traceability filter; indexed in application.properties -->
+        <dependency>
+            <groupId>org.qubership.qubership-colly</groupId>
+            <artifactId>colly-common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.eclipse.jgit</groupId>
             <artifactId>org.eclipse.jgit</artifactId>
