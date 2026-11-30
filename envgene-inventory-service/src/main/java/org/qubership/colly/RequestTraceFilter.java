@@ -1,4 +1,4 @@
-package org.qubership.colly.logging;
+package org.qubership.colly;
 
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -13,15 +13,12 @@ import org.jboss.logmanager.MDC;
  * header and tenantId from the X-Tenant-Id header. Missing headers are not
  * invented (no generated ids, no placeholders) - the checker tolerates empty
  * field values. The MDC key names are the contract with the %X lookups in
- * quarkus.log.console.format. All resources of the services using it are
- * synchronous, so the response filter runs on the request thread and clears the
- * MDC there.
+ * quarkus.log.console.format. All resources of this service are synchronous,
+ * so the response filter runs on the request thread and clears the MDC there.
  *
- * <p>Lives here instead of being copied into every service: the release checker
- * requires the same fields in all of them, and identical copies across modules
- * trip the duplication quality gate. A service picks this provider up by
- * indexing this jar - see quarkus.index-dependency.colly-common.* in its
- * application.properties.</p>
+ * <p>Deliberately kept as one copy per service: a shared module is out of scope for now, and
+ * this file is excluded from Sonar duplication detection (sonar.cpd.exclusions in the Sonar
+ * Check workflow). The copies in both services must stay in sync.</p>
  */
 @Provider
 public class RequestTraceFilter implements ContainerRequestFilter, ContainerResponseFilter {

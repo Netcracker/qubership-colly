@@ -34,11 +34,7 @@ jobs:
         uses: netcracker/qubership-workflow-hub/actions/maven-snapshot-deploy@main
         with:
           java-version: 21
-          # Build the shared module inside the same reactor as the component. The action restores
-          # ~/.m2 before running Maven; a standalone "mvn install" step before it would download
-          # every dependency cold (that is where this job failed once).
-          maven-command: --batch-mode clean install -pl :colly-common,:${{ matrix.component }}
-          pom-file: ../pom.xml
+          maven-command: clean install
           working-directory: ${{ matrix.component }}
           upload-artifact: "true"
           artifact-id: ${{ matrix.component }}

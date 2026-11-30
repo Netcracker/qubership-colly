@@ -59,9 +59,7 @@ jobs:
         uses: netcracker/qubership-workflow-hub/actions/maven-snapshot-deploy@main
         with:
           java-version: 21
-          # Shared module in the same reactor as the component (see build-project.yaml)
-          maven-command: "--batch-mode clean package -pl :colly-common,:${{ matrix.component }}"
-          pom-file: ../pom.xml
+          maven-command: "--batch-mode clean package"
           working-directory: ${{ matrix.component }}
           upload-artifact: "false"
           artifact-id: ${{ matrix.component }}
@@ -111,9 +109,7 @@ jobs:
         uses: netcracker/qubership-workflow-hub/actions/maven-snapshot-deploy@main
         with:
           java-version: 21
-          # Shared module in the same reactor as the component (see build-project.yaml)
-          maven-command: "--batch-mode clean package -pl :colly-common,:${{ matrix.component }}"
-          pom-file: ../pom.xml
+          maven-command: "--batch-mode clean package"
           working-directory: ${{ matrix.component }}
           upload-artifact: "true"
           artifact-id: ${{ matrix.component }}
