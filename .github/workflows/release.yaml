@@ -55,20 +55,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      # colly-common is resolved from the local repository: the build below runs in the
-      # service directory, not in the reactor.
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install shared modules
-        run: mvn --batch-mode --no-transfer-progress -pl colly-common install -DskipTests
       - name: Build java
         uses: netcracker/qubership-workflow-hub/actions/maven-snapshot-deploy@main
         with:
           java-version: 21
-          maven-command: "--batch-mode clean package"
+          # Shared module in the same reactor as the component (see build-project.yaml)
+          maven-command: "--batch-mode clean package -pl :colly-common,:${{ matrix.component }}"
+          pom-file: ../pom.xml
           working-directory: ${{ matrix.component }}
           upload-artifact: "false"
           artifact-id: ${{ matrix.component }}
@@ -114,20 +107,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      # colly-common is resolved from the local repository: the build below runs in the
-      # service directory, not in the reactor.
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install shared modules
-        run: mvn --batch-mode --no-transfer-progress -pl colly-common install -DskipTests
       - name: Build java
         uses: netcracker/qubership-workflow-hub/actions/maven-snapshot-deploy@main
         with:
           java-version: 21
-          maven-command: "--batch-mode clean package"
+          # Shared module in the same reactor as the component (see build-project.yaml)
+          maven-command: "--batch-mode clean package -pl :colly-common,:${{ matrix.component }}"
+          pom-file: ../pom.xml
           working-directory: ${{ matrix.component }}
           upload-artifact: "true"
           artifact-id: ${{ matrix.component }}

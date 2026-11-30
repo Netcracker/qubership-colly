@@ -28,22 +28,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      # colly-common is a plain library the services resolve from the local repository:
-      # the per-component build below runs in the service directory, not in the reactor.
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install shared modules
-        run: mvn --batch-mode --no-transfer-progress -pl colly-common install -DskipTests
       - name: Check Docker version
         run: docker version
       - name: Build java
         uses: netcracker/qubership-workflow-hub/actions/maven-snapshot-deploy@main
         with:
           java-version: 21
-          maven-command: clean install
+          # Build the shared module inside the same reactor as the component. The action restores
+          # ~/.m2 before running Maven; a standalone "mvn install" step before it would download
+          # every dependency cold (that is where this job failed once).
+          maven-command: --batch-mode clean install -pl :colly-common,:${{ matrix.component }}
+          pom-file: ../pom.xml
           working-directory: ${{ matrix.component }}
           upload-artifact: "true"
           artifact-id: ${{ matrix.component }}
