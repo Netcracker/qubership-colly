@@ -39,8 +39,36 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- kubernetes-client-api 25.0.0 ships okhttp 5.1.0, which needs okio
+                 >= 3.15 (okio.Socket); the 3.6.0 arriving via client-java-proto ->
+                 okhttp 4.12.0 is too old and breaks at runtime with
+                 NoClassDefFoundError: okio/Socket. 3.18.1 is what the pre-m2m-manager
+                 dependency tree (PDPLDEVOPS-25309) resolved to. -->
+            <dependency>
+                <groupId>com.squareup.okio</groupId>
+                <artifactId>okio</artifactId>
+                <version>3.18.1</version>
+            </dependency>
+            <dependency>
+                <groupId>com.squareup.okio</groupId>
+                <artifactId>okio-jvm</artifactId>
+                <version>3.18.1</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <!-- GitHub Packages (PDPLDEVOPS-25309): k8s-utils is not on Maven Central and
+         artifactorycn.netcracker.com has no public DNS, so CI (public GitHub
+         runners) resolves it from the org's GitHub Packages. Same pattern as
+         qubership-core-config-server; the CI action's settings.xml already carries
+         the `github` server (GITHUB_TOKEN). -->
+    <repositories>
+        <repository>
+            <id>github</id>
+            <url>https://maven.pkg.github.com/netcracker/*</url>
+            <snapshots />
+        </repository>
+    </repositories>
 
     <dependencies>
         <dependency>
@@ -71,6 +99,24 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-oidc-client</artifactId>
+        </dependency>
+        <!-- K8s M2M auth (PDPLDEVOPS-25309): k8s-utils is the library the platform
+             26.4 release notes point to (qubership-core-infra,
+             doc/lts/26.4/m2m-auth-mode-release-notes.md). It carries the mode enum
+             (M2MAuthMode), the token reader (KubernetesAudienceToken/AudienceName)
+             and the per-URL 401-fallback cache (impl.UrlCache). The same set is
+             what qubership-dbaas uses for this migration. The full m2m-manager
+             Quarkus extension is deliberately not on the classpath: it registers
+             deployment build steps and beans this service never uses, and its
+             keycloak half (M2MManager/KeycloakUserProvider) reads the hard-coded
+             CLOUD_ADMIN_REALM instead of this deployment's idp.url realm, so the
+             keycloak side is served by our own service-client OIDC call
+             (M2mRequestFilter). 3.3.2 is the version qubership-dbaas pairs with
+             for the same wiring. -->
+        <dependency>
+            <groupId>com.netcracker.cloud.security.core.utils</groupId>
+            <artifactId>k8s-utils</artifactId>
+            <version>3.3.2</version>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
