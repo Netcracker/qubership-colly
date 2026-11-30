@@ -20,7 +20,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -133,7 +133,7 @@ class M2mQuarkusTest {
             URI inventoryUri = URI.create("http://127.0.0.1:" + PORT + "/colly/v2/inventory-service/internal/cluster-infos");
             assertTrue(M2mTokenRoute.cache().containsKey(UrlCache.calculateCacheKey(inventoryUri)),
                     "the keycloak route must be cached after a successful 401 retry");
-            assertFalse(("Bearer " + K8S_TOKEN).equals(lastAuthorization));
+            assertNotEquals("Bearer " + K8S_TOKEN, lastAuthorization);
         } finally {
             System.clearProperty("M2M_AUTH_MODE");
             pending401s = 0;
@@ -151,7 +151,7 @@ class M2mQuarkusTest {
             // The dev Keycloak serves a real keycloak token (or the fetch fails and
             // no header goes out); either way the projected k8s token must never be
             // used in legacy mode.
-            assertFalse(("Bearer " + K8S_TOKEN).equals(lastAuthorization));
+            assertNotEquals("Bearer " + K8S_TOKEN, lastAuthorization);
         } finally {
             System.clearProperty("M2M_AUTH_MODE");
         }

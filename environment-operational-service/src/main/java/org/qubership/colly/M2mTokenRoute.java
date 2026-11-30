@@ -3,6 +3,7 @@ package org.qubership.colly;
 import com.netcracker.cloud.security.core.utils.k8s.impl.UrlCache;
 
 import java.net.URI;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Per-request M2M token-route bookkeeping for the envgene-inventory-service client (PDPLDEVOPS-25309).
@@ -29,10 +30,11 @@ final class M2mTokenRoute {
     enum KeycloakReason { ACQUISITION_FALLBACK, UNAUTHORIZED_RETRY }
 
     /**
-     * Volatile because the response half of the filter runs on the Vert.x callback
-     * thread; {@link #clearCache()} replaces the instance for test isolation.
+     * Held in an {@link AtomicReference} because the response half of the filter
+     * runs on the Vert.x callback thread, and {@link #clearCache()} swaps the
+     * instance for test isolation.
      */
-    private static volatile UrlCache urlCache = new UrlCache();
+    private static final AtomicReference<UrlCache> CACHE = new AtomicReference<>(new UrlCache());
 
     private static final ThreadLocal<Route> ROUTE = new ThreadLocal<>();
     private static final ThreadLocal<KeycloakReason> KEYCLOAK_REASON = new ThreadLocal<>();
@@ -92,7 +94,7 @@ final class M2mTokenRoute {
     }
 
     static UrlCache cache() {
-        return urlCache;
+        return CACHE.get();
     }
 
     /**
@@ -100,6 +102,6 @@ final class M2mTokenRoute {
      * {@code UrlCache} has no {@code clear()}; tests need independent state.
      */
     static void clearCache() {
-        urlCache = new UrlCache();
+        CACHE.set(new UrlCache());
     }
 }
