@@ -1,8 +1,8 @@
 package org.qubership.colly;
 
-import com.netcracker.cloud.security.common.token.m2m.cache.UrlCache;
 import com.netcracker.cloud.security.core.utils.k8s.AudienceName;
 import com.netcracker.cloud.security.core.utils.k8s.KubernetesAudienceToken;
+import com.netcracker.cloud.security.core.utils.k8s.impl.UrlCache;
 import jakarta.ws.rs.client.ClientRequestContext;
 import jakarta.ws.rs.client.ClientResponseContext;
 import jakarta.ws.rs.core.MultivaluedHashMap;
@@ -73,7 +73,7 @@ class M2mRequestFilterTest {
     void tearDown() {
         System.clearProperty(M2M_AUTH_MODE);
         M2mTokenRoute.endRequest();
-        M2mTokenRoute.cache().invalidateAll();
+        M2mTokenRoute.clearCache();
     }
 
     @Test

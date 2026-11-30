@@ -1,6 +1,6 @@
 package org.qubership.colly;
 
-import com.netcracker.cloud.security.common.token.m2m.cache.UrlCache;
+import com.netcracker.cloud.security.core.utils.k8s.impl.UrlCache;
 import com.sun.net.httpserver.HttpServer;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -137,7 +137,7 @@ class M2mQuarkusTest {
         } finally {
             System.clearProperty("M2M_AUTH_MODE");
             pending401s = 0;
-            M2mTokenRoute.cache().invalidateAll();
+            M2mTokenRoute.clearCache();
         }
     }
 

@@ -1,6 +1,6 @@
 package org.qubership.colly;
 
-import com.netcracker.cloud.security.common.token.m2m.cache.UrlCache;
+import com.netcracker.cloud.security.core.utils.k8s.impl.UrlCache;
 
 import java.net.URI;
 
@@ -18,7 +18,8 @@ import java.net.URI;
  * <p>
  * Same-thread handoff mirrors the platform's M2MFilter FALLBACK_CONTEXT ThreadLocal
  * (security-quarkus-extensions). The URL cache is a single app-wide instance: 400
- * entries, 5h lifetime, LRU — the platform's UrlCache.
+ * entries, 5h lifetime, LRU — the platform's UrlCache from k8s-utils, the same one
+ * M2MClient uses.
  */
 final class M2mTokenRoute {
 
@@ -27,7 +28,11 @@ final class M2mTokenRoute {
     /** Why a keycloak token was used while k8s M2M was enabled. */
     enum KeycloakReason { ACQUISITION_FALLBACK, UNAUTHORIZED_RETRY }
 
-    private static final UrlCache URL_CACHE = new UrlCache();
+    /**
+     * Volatile because the response half of the filter runs on the Vert.x callback
+     * thread; {@link #clearCache()} replaces the instance for test isolation.
+     */
+    private static volatile UrlCache urlCache = new UrlCache();
 
     private static final ThreadLocal<Route> ROUTE = new ThreadLocal<>();
     private static final ThreadLocal<KeycloakReason> KEYCLOAK_REASON = new ThreadLocal<>();
@@ -87,6 +92,14 @@ final class M2mTokenRoute {
     }
 
     static UrlCache cache() {
-        return URL_CACHE;
+        return urlCache;
+    }
+
+    /**
+     * Drops every cached decision by swapping in a fresh cache. The platform's
+     * {@code UrlCache} has no {@code clear()}; tests need independent state.
+     */
+    static void clearCache() {
+        urlCache = new UrlCache();
     }
 }

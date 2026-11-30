@@ -1,6 +1,6 @@
 package org.qubership.colly;
 
-import com.netcracker.cloud.security.common.util.M2MUtils;
+import com.netcracker.cloud.security.core.utils.k8s.M2MAuthMode;
 import io.quarkus.logging.Log;
 import io.quarkus.runtime.StartupEvent;
 import io.quarkus.scheduler.Scheduled;
@@ -74,7 +74,7 @@ public class CollyStorage {
         } catch (WebApplicationException e) {
             if (e.getResponse().getStatus() == Response.Status.UNAUTHORIZED.getStatusCode()
                     && M2mTokenRoute.route() == M2mTokenRoute.Route.KUBERNETES
-                    && M2MUtils.isKubernetesM2MFallbackEnabled()) {
+                    && M2mMode.current() == M2MAuthMode.HYBRID) {
                 Log.debugf("M2M 401 from inventory-service, retrying with keycloak token");
                 M2mTokenRoute.forceKeycloakOnce();
                 return envgeneInventoryServiceRest.getClusterInfos();

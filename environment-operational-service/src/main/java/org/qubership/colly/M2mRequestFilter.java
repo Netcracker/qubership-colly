@@ -1,9 +1,9 @@
 package org.qubership.colly;
 
-import com.netcracker.cloud.security.common.token.m2m.cache.UrlCache;
-import com.netcracker.cloud.security.common.util.M2MUtils;
 import com.netcracker.cloud.security.core.utils.k8s.AudienceName;
 import com.netcracker.cloud.security.core.utils.k8s.KubernetesAudienceToken;
+import com.netcracker.cloud.security.core.utils.k8s.M2MAuthMode;
+import com.netcracker.cloud.security.core.utils.k8s.impl.UrlCache;
 import io.quarkus.logging.Log;
 import io.quarkus.oidc.client.OidcClient;
 import io.quarkus.oidc.client.OidcClients;
@@ -17,9 +17,7 @@ import jakarta.ws.rs.core.MultivaluedMap;
 
 import java.util.function.Supplier;
 
-import static com.netcracker.cloud.security.common.constants.M2MConstants.KUBERNETES_TOKEN_ACQUISITION_ERROR;
-import static com.netcracker.cloud.security.common.constants.SpecialHeaders.AUTHORIZATION_HEADER;
-import static com.netcracker.cloud.security.common.constants.SpecialHeaders.AUTHORIZATION_HEADER_PREFIX;
+import static jakarta.ws.rs.core.HttpHeaders.AUTHORIZATION;
 
 /**
  * M2M (service-to-service) token handling for the envgene-inventory-service client,
@@ -45,8 +43,9 @@ import static com.netcracker.cloud.security.common.constants.SpecialHeaders.AUTH
  * Hand-written rather than the platform's M2MFilter/M2MManager: those obtain the
  * keycloak token from the hard-coded SpecialRealms.CLOUD_ADMIN_REALM, not from this
  * deployment's idp.url realm — using them as-is would send every token request to
- * the wrong realm. Only the token-reading classes are reused (k8s-utils,
- * security-common); the extension itself is deliberately not on the classpath.
+ * the wrong realm. Only the token and mode classes are reused (k8s-utils:
+ * KubernetesAudienceToken, AudienceName, M2MAuthMode, and the per-URL decision
+ * cache); the extension itself is deliberately not on the classpath.
  * <p>
  * A request that already carries an Authorization header (a user token propagated
  * by {@link OidcClientHeadersFactory}) is left untouched, so user calls are never
@@ -62,6 +61,11 @@ public class M2mRequestFilter implements ClientRequestFilter, ClientResponseFilt
      */
     private static final String KEYCLOAK_REASON_PROPERTY = "org.qubership.colly.m2m.keycloakReason";
 
+    private static final String BEARER_PREFIX = "Bearer ";
+
+    private static final String KUBERNETES_TOKEN_ACQUISITION_ERROR =
+            "Failed to acquire a kubernetes token for m2m communication; the keycloak token is used as a fallback";
+
     private final Supplier<String> keycloakTokenSupplier;
 
     public M2mRequestFilter() {
@@ -76,13 +80,14 @@ public class M2mRequestFilter implements ClientRequestFilter, ClientResponseFilt
     @Override
     public void filter(ClientRequestContext requestContext) {
         MultivaluedMap<String, Object> headers = requestContext.getHeaders();
-        if (headers.containsKey(AUTHORIZATION_HEADER)) {
+        if (headers.containsKey(AUTHORIZATION)) {
             return;
         }
 
         M2mTokenRoute.beginRequest(requestContext.getUri());
 
-        if (!M2MUtils.isKubernetesM2MEnabled()) {
+        M2MAuthMode mode = M2mMode.current();
+        if (mode == M2MAuthMode.LEGACY) {
             sendKeycloakToken(requestContext, headers, null);
             return;
         }
@@ -99,9 +104,9 @@ public class M2mRequestFilter implements ClientRequestFilter, ClientResponseFilt
             M2mTokenRoute.markKubernetes();
             try {
                 String token = KubernetesAudienceToken.getToken(AudienceName.NETCRACKER);
-                headers.putSingle(AUTHORIZATION_HEADER, AUTHORIZATION_HEADER_PREFIX + token);
+                headers.putSingle(AUTHORIZATION, BEARER_PREFIX + token);
             } catch (Exception e) {
-                if (!M2MUtils.isKubernetesM2MFallbackEnabled()) {
+                if (mode != M2MAuthMode.HYBRID) {
                     // k8s mode: no fallback — the request goes out without an Authorization
                     // header and any 401 propagates to the caller.
                     Log.errorf(e, "Failed to obtain kubernetes m2m token (M2M_AUTH_MODE=k8s, no fallback)");
@@ -115,7 +120,7 @@ public class M2mRequestFilter implements ClientRequestFilter, ClientResponseFilt
 
     @Override
     public void filter(ClientRequestContext requestContext, ClientResponseContext responseContext) {
-        if (!M2MUtils.isKubernetesM2MEnabled()) {
+        if (M2mMode.current() == M2MAuthMode.LEGACY) {
             return;
         }
         // This half runs on the Vert.x callback thread, not the caller thread: the
@@ -142,7 +147,7 @@ public class M2mRequestFilter implements ClientRequestFilter, ClientResponseFilt
                                    M2mTokenRoute.KeycloakReason reason) {
         String token = keycloakTokenSupplier.get();
         if (token != null && !token.isEmpty()) {
-            headers.putSingle(AUTHORIZATION_HEADER, AUTHORIZATION_HEADER_PREFIX + token);
+            headers.putSingle(AUTHORIZATION, BEARER_PREFIX + token);
             Log.debugf("Propagating service access token via client credentials");
         } else {
             Log.warn("Failed to obtain access token via client credentials");

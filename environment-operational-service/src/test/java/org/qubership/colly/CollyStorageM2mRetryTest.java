@@ -55,7 +55,7 @@ class CollyStorageM2mRetryTest {
     void tearDown() {
         System.clearProperty(M2M_AUTH_MODE);
         M2mTokenRoute.endRequest();
-        M2mTokenRoute.cache().invalidateAll();
+        M2mTokenRoute.clearCache();
     }
 
     private void simulateRequestHalf(M2mTokenRoute.Route route) {
