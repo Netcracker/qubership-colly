@@ -1,0 +1,121 @@
+name: Hardened Runtime Smoke Test
+
+# Verifies that envgene-inventory-service and environment-operational-service start cleanly
+# under the container-hardening profile the colly Helm chart deploys with in ssp-ci:
+# readOnlyRootFilesystem, a non-root/arbitrary UID with no passwd entry, and only a tmpfs /tmp
+# writable. A regression here only used to surface on deploy (PSUPCDO-22231).
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'envgene-inventory-service/**'
+      - 'environment-operational-service/**'
+      - '.github/workflows/hardened-runtime-smoke.yaml'
+  pull_request:
+    paths:
+      - 'envgene-inventory-service/**'
+      - 'environment-operational-service/**'
+      - '.github/workflows/hardened-runtime-smoke.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: "${{ matrix.component }}"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          - envgene-inventory-service
+          - environment-operational-service
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build jar
+        working-directory: ${{ matrix.component }}
+        run: ./mvnw -B -DskipTests package
+
+      - name: Build image
+        working-directory: ${{ matrix.component }}
+        run: docker build -t smoke/${{ matrix.component }}:local .
+
+      # Mirrors the colly Helm chart's securityContext (entities/*/helm-templates): pod and
+      # container UID/GID pinned to 10001, readOnlyRootFilesystem, a tmpfs emptyDir at /tmp,
+      # no capabilities. Namespace-assigned UIDs (OpenShift restricted-v2) are covered
+      # separately by the chart's OpenShift profile, not by this image-level check.
+      - name: Run under the hardened profile
+        id: run
+        run: |
+          set -euo pipefail
+          project_repo_url=""
+          if [ "${{ matrix.component }}" = "envgene-inventory-service" ]; then
+            # Public, read-only sample used by this repo's own docker-compose.yml dev profile;
+            # a reachable git clone is required for the service to leave startup (onStart -> syncAll).
+            project_repo_url="-e COLLY_EIS_PROJECT_REPO_URL=https://github.com/ormig/project-git-sample.git"
+          fi
+          docker run -d --name smoke \
+            --read-only \
+            --tmpfs /tmp:rw,size=64m \
+            --user 10001:10001 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -p 8080:8080 \
+            -e QUARKUS_REDIS_HOSTS=redis://host.docker.internal:6379 \
+            -e QUARKUS_OIDC_TENANT_ENABLED=false \
+            $project_repo_url \
+            --add-host host.docker.internal:host-gateway \
+            smoke/${{ matrix.component }}:local
+
+      - name: Wait for readiness
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/q/health/ready; then
+              echo "ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::${{ matrix.component }} did not become ready under the hardened profile"
+          docker logs smoke || true
+          exit 1
+
+      - name: Check for filesystem/permission errors in the log
+        if: always()
+        run: |
+          set -uo pipefail
+          docker logs smoke > smoke.log 2>&1 || true
+          cat smoke.log
+          if grep -Eiq 'Permission denied|Read-only file system' smoke.log; then
+            echo "::error::${{ matrix.component }} logged a filesystem error under the hardened profile"
+            exit 1
+          fi
+
+      - name: Collect logs on failure
+        if: failure()
+        run: docker logs smoke || true
+
+      - name: Stop container
+        if: always()
+        run: docker rm -f smoke || true
