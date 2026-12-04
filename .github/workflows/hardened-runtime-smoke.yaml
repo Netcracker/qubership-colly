@@ -1,0 +1,129 @@
+name: Hardened Runtime Smoke Test
+
+# Verifies that envgene-inventory-service and environment-operational-service start cleanly
+# under the container-hardening profile used for hardened deployments:
+# readOnlyRootFilesystem, a non-root/pinned UID with no passwd entry, and only a tmpfs /tmp
+# writable. A regression here used to surface only on deploy.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'envgene-inventory-service/**'
+      - 'environment-operational-service/**'
+      - '.github/workflows/hardened-runtime-smoke.yaml'
+  pull_request:
+    paths:
+      - 'envgene-inventory-service/**'
+      - 'environment-operational-service/**'
+      - '.github/workflows/hardened-runtime-smoke.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: "${{ matrix.component }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          - envgene-inventory-service
+          - environment-operational-service
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # The maven wrapper lives in the repository root only, so the module is built with the
+      # runner's Maven - the same way build-images.sh builds the images.
+      - name: Build jar
+        working-directory: ${{ matrix.component }}
+        run: mvn -B -DskipTests package
+
+      - name: Build image
+        working-directory: ${{ matrix.component }}
+        run: docker build -t smoke/${{ matrix.component }}:local .
+
+      # The git logic (and JGit's user.home) only exists in envgene-inventory-service: this proves
+      # the Dockerfile settings reach the JVM instead of trusting them.
+      - name: Check JVM user.home
+        if: matrix.component == 'envgene-inventory-service'
+        run: |
+          docker run --rm --read-only \
+            --tmpfs /tmp:rw,size=256m,mode=1777 \
+            --user 10001:10001 \
+            smoke/${{ matrix.component }}:local \
+            sh -c 'java -XshowSettings:properties -version 2>&1 | grep -q "user.home = /tmp"'
+
+      # Mirrors the hardened security context: pinned non-root UID/GID, readOnlyRootFilesystem,
+      # a tmpfs emptyDir at /tmp, no capabilities.
+      - name: Run under the hardened profile
+        run: |
+          set -euo pipefail
+          extra_env=()
+          if [ "${{ matrix.component }}" = "envgene-inventory-service" ]; then
+            # Public, read-only sample used by this repo's own docker-compose.yml dev profile;
+            # a reachable git clone is required for the service to leave startup (onStart -> syncAll).
+            extra_env+=(-e COLLY_EIS_PROJECT_REPO_URL=https://github.com/ormig/project-git-sample.git)
+          fi
+          docker run -d --name smoke \
+            --add-host host.docker.internal:host-gateway \
+            --read-only \
+            --tmpfs /tmp:rw,size=256m,mode=1777 \
+            --user 10001:10001 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -p 8080:8080 \
+            -e QUARKUS_REDIS_HOSTS=redis://host.docker.internal:6379 \
+            -e QUARKUS_OIDC_TENANT_ENABLED=false \
+            "${extra_env[@]}" \
+            smoke/${{ matrix.component }}:local
+
+      - name: Wait for readiness
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/q/health/ready; then
+              echo "ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::${{ matrix.component }} did not become ready under the hardened profile"
+          docker inspect --format 'exitCode={{.State.ExitCode}} error={{.State.Error}}' smoke || true
+          exit 1
+
+      - name: Check for filesystem/permission errors in the log
+        if: always()
+        run: |
+          set -uo pipefail
+          docker logs smoke > smoke.log 2>&1 || true
+          cat smoke.log
+          if grep -Eiq 'Permission denied|Read-only file system' smoke.log; then
+            echo "::error::${{ matrix.component }} logged a filesystem error under the hardened profile"
+            exit 1
+          fi
+
+      - name: Stop container
+        if: always()
+        run: docker rm -f smoke || true

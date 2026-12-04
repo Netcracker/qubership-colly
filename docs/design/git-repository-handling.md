@@ -9,11 +9,13 @@ When a sync runs and what it does with the files is described in [sync.md](sync.
 
 | Repository           | Source                                     | Local folder                                    | Token                                        |
 |----------------------|--------------------------------------------|-------------------------------------------------|----------------------------------------------|
-| Project repository   | `colly.eis.project.repo.url`               | `colly.eis.project.repo.folder` (`./project-git`) | `colly.eis.project.repo.git.token`         |
+| Project repository   | `colly.eis.project.repo.url`               | `colly.eis.project.repo.folder` (`/tmp/project-git`) | `colly.eis.project.repo.git.token` |
 | Instance repositories| `Project.instanceRepositories()`           | `<cloud.passport.folder>/<folder name>`         | explicit repo token, else `colly.eis.git.tokens.<region>` |
 | DCL repositories     | `Project.dclRepositories()` (NO_CMDB_V2)   | `<cloud.passport.folder>/<folder name>`         | same as instance repositories                |
 
-`<cloud.passport.folder>` is `colly.eis.cloud.passport.folder` (`./git-repo` by default).
+`<cloud.passport.folder>` is `colly.eis.cloud.passport.folder` (`/tmp/cloud-passport` by default).
+Both default under `/tmp` so the service can write there even when the rest of the working
+directory is read-only (`readOnlyRootFilesystem: true` with a `/tmp` `emptyDir`, as in a hardened deployment).
 
 Tokens are resolved by `GitService.resolveToken(explicitToken, region)`: the repository's explicit token wins,
 otherwise the token for its region comes from `colly.eis.git.tokens`. A blank region means
