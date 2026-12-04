@@ -15,7 +15,7 @@ When a sync runs and what it does with the files is described in [sync.md](sync.
 
 `<cloud.passport.folder>` is `colly.eis.cloud.passport.folder` (`/tmp/cloud-passport` by default).
 Both default under `/tmp` so the service can write there even when the rest of the working
-directory is read-only (`readOnlyRootFilesystem: true` with a `/tmp` `emptyDir`, as deployed in `ssp-ci`).
+directory is read-only (`readOnlyRootFilesystem: true` with a `/tmp` `emptyDir`, as in a hardened deployment).
 
 Tokens are resolved by `GitService.resolveToken(explicitToken, region)`: the repository's explicit token wins,
 otherwise the token for its region comes from `colly.eis.git.tokens`. A blank region means
