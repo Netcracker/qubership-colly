@@ -81,6 +81,14 @@ FROM ghcr.io/netcracker/qubership-java-base:21-alpine-2.5.13
 
 ENV LANGUAGE='en_US:en'
 
+# Under an arbitrary UID (no /etc/passwd entry, e.g. Kubernetes with a pinned or
+# namespace-assigned runAsUser) there is no home directory to resolve. JGit writes its
+# user config under user.home, so without this it fails on first commit/push.
+# X_JAVA_ARGS is the base image's hook for JVM options (entrypoint.sh exports it as
+# JAVA_TOOL_OPTIONS); HOME covers tools that read the environment variable directly.
+ENV HOME=/tmp
+ENV X_JAVA_ARGS='-Duser.home=/tmp'
+
 # Install yq as root, then switch back to non-root user
 USER root
 # curl is already present in the base image — no extra apk packages (avoids pulling GNU wget + pcre2 into the image)
