@@ -81,13 +81,10 @@ FROM ghcr.io/netcracker/qubership-java-base:21-alpine-2.5.13
 
 ENV LANGUAGE='en_US:en'
 
-# Under an arbitrary UID (no /etc/passwd entry, e.g. Kubernetes with a pinned or
-# namespace-assigned runAsUser) there is no home directory to resolve. JGit writes its
-# user config under user.home, so without this it fails on first commit/push.
-# X_JAVA_ARGS is the base image's hook for JVM options (entrypoint.sh exports it as
-# JAVA_TOOL_OPTIONS); HOME covers tools that read the environment variable directly.
+# JGit writes its config under user.home; with readOnlyRootFilesystem only /tmp is writable.
+# -Duser.home is in CMD, not X_JAVA_ARGS, which deployments override. HOME becomes the home
+# of the passwd entry the entrypoint creates for an arbitrary UID.
 ENV HOME=/tmp
-ENV X_JAVA_ARGS='-Duser.home=/tmp'
 
 # Install yq as root, then switch back to non-root user
 USER root
@@ -107,5 +104,5 @@ COPY --chown=185 target/quarkus-app/quarkus/ /deployments/quarkus/
 EXPOSE 8080
 USER 185
 
-CMD ["java", "-Dquarkus.http.host=0.0.0.0", "-Djava.util.logging.manager=org.jboss.logmanager.LogManager", "-jar", "/deployments/quarkus-run.jar"]
+CMD ["java", "-Duser.home=/tmp", "-Dquarkus.http.host=0.0.0.0", "-Djava.util.logging.manager=org.jboss.logmanager.LogManager", "-jar", "/deployments/quarkus-run.jar"]
 
