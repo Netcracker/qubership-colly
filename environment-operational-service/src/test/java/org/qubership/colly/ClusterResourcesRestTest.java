@@ -97,6 +97,46 @@ class ClusterResourcesRestTest {
 
     @Test
     @TestSecurity(user = "test")
+    void environment_recreated_in_inventory_is_returned_with_the_new_id() {
+        given().when().post("/colly/v2/operational-service/manual-sync?clusterId=1").then().statusCode(204);
+        Mockito.when(envgeneInventoryServiceRest.getClusterInfos()).thenReturn(List.of(
+                new ClusterInfo("1", "test-cluster", "cloud-deploy-sa-token", "https://1E4A399FCB54F505BBA05320EADF0DB3.gr7.eu-west-1.eks.amazonaws.com:443",
+                        "host", Set.of(new CloudPassportEnvironment("new-42", "env-test", "some description", List.of(new CloudPassportNamespace("new-422", "namespace-1")))), "http://localhost:8428", "https://achka.cloud.example.com")));
+
+        given().when().post("/colly/v2/operational-service/manual-sync?clusterId=1").then().statusCode(204);
+
+        given()
+                .when().get("/colly/v2/operational-service/environments")
+                .then()
+                .statusCode(200)
+                .body("id", contains("new-42"))
+                .body("[0].namespaces.id", contains("new-422"));
+        given()
+                .when().get("/colly/v2/operational-service/environments/42")
+                .then()
+                .statusCode(404);
+    }
+
+    @Test
+    @TestSecurity(user = "test")
+    void cluster_recreated_in_inventory_is_returned_with_the_new_id() {
+        given().when().post("/colly/v2/operational-service/manual-sync?clusterId=1").then().statusCode(204);
+        Mockito.when(envgeneInventoryServiceRest.getClusterInfos()).thenReturn(List.of(
+                new ClusterInfo("new-1", "test-cluster", "cloud-deploy-sa-token", "https://1E4A399FCB54F505BBA05320EADF0DB3.gr7.eu-west-1.eks.amazonaws.com:443",
+                        "host", Set.of(new CloudPassportEnvironment("new-42", "env-test", "some description", List.of(new CloudPassportNamespace("new-422", "namespace-1")))), "http://localhost:8428", "https://achka.cloud.example.com")));
+
+        given().when().post("/colly/v2/operational-service/manual-sync?clusterId=new-1").then().statusCode(204);
+
+        given()
+                .when().get("/colly/v2/operational-service/environments")
+                .then()
+                .statusCode(200)
+                .body("id", contains("new-42"))
+                .body("[0].cluster.id", equalTo("new-1"));
+    }
+
+    @Test
+    @TestSecurity(user = "test")
     void manual_sync_for_nonexisting_cluster() {
         given()
                 .when().post("/colly/v2/operational-service/manual-sync?clusterId=non-existent-cluster")
