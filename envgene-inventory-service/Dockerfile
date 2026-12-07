@@ -81,6 +81,11 @@ FROM ghcr.io/netcracker/qubership-java-base:21-alpine-2.5.13
 
 ENV LANGUAGE='en_US:en'
 
+# JGit writes its config under user.home; with readOnlyRootFilesystem only /tmp is writable.
+# -Duser.home is in CMD, not X_JAVA_ARGS, which deployments override. HOME becomes the home
+# of the passwd entry the entrypoint creates for an arbitrary UID.
+ENV HOME=/tmp
+
 # Install yq as root, then switch back to non-root user
 USER root
 # curl is already present in the base image — no extra apk packages (avoids pulling GNU wget + pcre2 into the image)
@@ -99,5 +104,5 @@ COPY --chown=185 target/quarkus-app/quarkus/ /deployments/quarkus/
 EXPOSE 8080
 USER 185
 
-CMD ["java", "-Dquarkus.http.host=0.0.0.0", "-Djava.util.logging.manager=org.jboss.logmanager.LogManager", "-jar", "/deployments/quarkus-run.jar"]
+CMD ["java", "-Duser.home=/tmp", "-Dquarkus.http.host=0.0.0.0", "-Djava.util.logging.manager=org.jboss.logmanager.LogManager", "-jar", "/deployments/quarkus-run.jar"]
 

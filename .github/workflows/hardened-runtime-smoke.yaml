@@ -1,0 +1,163 @@
+name: Hardened Runtime Smoke Test
+
+# Starts the services with a read-only root filesystem, a non-root UID, no capabilities and
+# a writable /tmp only. 1000700000:0 is an arbitrary UID without a passwd entry (OpenShift).
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'envgene-inventory-service/**'
+      - 'environment-operational-service/**'
+      - '.github/workflows/hardened-runtime-smoke.yaml'
+  pull_request:
+    paths:
+      - 'envgene-inventory-service/**'
+      - 'environment-operational-service/**'
+      - '.github/workflows/hardened-runtime-smoke.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: "${{ matrix.component }} (uid ${{ matrix.user }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          - envgene-inventory-service
+          - environment-operational-service
+        user:
+          - "10001:10001"
+          - "1000700000:0"
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build jar
+        working-directory: ${{ matrix.component }}
+        run: mvn -B -DskipTests package
+
+      - name: Build image
+        working-directory: ${{ matrix.component }}
+        run: docker build -t smoke/${{ matrix.component }}:local .
+
+      # Startup sync needs reachable repositories: local ones built from test data.
+      - name: Prepare local git repositories
+        if: matrix.component == 'envgene-inventory-service'
+        run: |
+          set -euo pipefail
+          git_root="$RUNNER_TEMP/git"
+          mkdir -p "$git_root"
+          make_bare_repo() {
+            local src="$1" name="$2" work
+            work="$(mktemp -d)"
+            cp -R "$src"/. "$work"
+            git -C "$work" init -q -b main
+            git -C "$work" add -A
+            git -C "$work" -c user.name=smoke -c user.email=smoke@example.com commit -q -m "smoke test data"
+            git clone -q --bare "$work" "$git_root/$name.git"
+          }
+          make_bare_repo envgene-inventory-service/src/test/resources/gitrepo_with_cloudpassports instance
+
+          project_src="$(mktemp -d)"
+          mkdir -p "$project_src/projects/smoke"
+          cat > "$project_src/projects/smoke/parameters.yaml" <<'EOF'
+          name: smoke
+          customerName: Smoke
+          type: project
+          clusterPlatform: k8s
+          repositories:
+            - type: envgeneInstance
+              url: file:///git/instance.git
+              token: unused
+              branch: main
+          EOF
+          make_bare_repo "$project_src" project
+          chmod -R a+rX "$git_root"
+
+      - name: Run under the hardened profile
+        run: |
+          set -euo pipefail
+          extra_args=()
+          if [ "${{ matrix.component }}" = "envgene-inventory-service" ]; then
+            extra_args+=(-v "$RUNNER_TEMP/git:/git:ro")
+            extra_args+=(-e COLLY_EIS_PROJECT_REPO_URL=file:///git/project.git)
+          fi
+          docker run -d --name smoke \
+            --add-host host.docker.internal:host-gateway \
+            --read-only \
+            --tmpfs /tmp:rw,size=256m,mode=1777 \
+            --user "${{ matrix.user }}" \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -p 8080:8080 \
+            -e QUARKUS_REDIS_HOSTS=redis://host.docker.internal:6379 \
+            -e QUARKUS_OIDC_TENANT_ENABLED=false \
+            "${extra_args[@]}" \
+            smoke/${{ matrix.component }}:local
+
+      - name: Wait for readiness
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/q/health/ready; then
+              echo "ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::${{ matrix.component }} did not become ready under the hardened profile"
+          docker inspect --format 'exitCode={{.State.ExitCode}} error={{.State.Error}}' smoke || true
+          exit 1
+
+      - name: Check JVM user.home and git work dirs
+        if: matrix.component == 'envgene-inventory-service'
+        run: |
+          set -euo pipefail
+          # Not piped: grep -q exits early and pipefail would fail the step.
+          props="$(docker exec smoke jcmd quarkus-run.jar VM.system_properties)"
+          grep -qx 'user.home=/tmp' <<<"$props" \
+            || { echo "::error::the service JVM does not run with user.home=/tmp"; exit 1; }
+          docker exec smoke test -f /tmp/.config/jgit/config \
+            || { echo "::error::JGit did not write its user config under /tmp"; exit 1; }
+          docker exec smoke test -d /tmp/project-git/.git \
+            || { echo "::error::the project repository was not cloned to /tmp/project-git"; exit 1; }
+          docker exec smoke sh -c 'ls -d /tmp/cloud-passport/*/.git' \
+            || { echo "::error::no instance repository was cloned under /tmp/cloud-passport"; exit 1; }
+
+      - name: Check for filesystem/permission errors in the log
+        if: always()
+        run: |
+          set -uo pipefail
+          docker logs smoke > smoke.log 2>&1 || true
+          cat smoke.log
+          if grep -Eiq 'Permission denied|Read-only file system' smoke.log; then
+            echo "::error::${{ matrix.component }} logged a filesystem error under the hardened profile"
+            exit 1
+          fi
+
+      - name: Stop container
+        if: always()
+        run: docker rm -f smoke || true
