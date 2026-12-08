@@ -174,6 +174,18 @@ The project includes automated setup scripts for configuring Keycloak clients:
 
 For detailed configuration options including application properties, environment variables, Helm chart parameters, and deployment examples, see [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
+### M2M Authentication
+
+The Helm chart takes `M2M_AUTH_MODE` (`legacy` by default, `hybrid`, `k8s`).
+`legacy` keeps the Keycloak client-credentials flow for service-to-service
+calls. `hybrid` sends the pod's projected ServiceAccount token instead and
+falls back to the Keycloak token when a peer answers `401`; `k8s` sends the
+ServiceAccount token only. Hybrid and k8s render a dedicated ServiceAccount and
+projected token volumes, so the namespace needs the platform `topology`
+ConfigMap for peers that read it (the mount tolerates its absence). Enable `k8s`
+only when every service the deployment calls and every service calling it
+accepts ServiceAccount tokens.
+
 ### Project Git Repository
 
 Qubership Colly uses a Project Git Repository to manage project configurations, instance repositories, and deployment pipelines. Each project is defined by a `parameters.yaml` file containing:
@@ -191,6 +203,21 @@ For complete documentation on project structure, field descriptions, and configu
 - Java 21+
 - Node.js 18+
 - Docker and Docker Compose
+- A GitHub token with `read:packages`, configured as the `github` server in
+  `~/.m2/settings.xml` — `environment-operational-service` pulls one dependency
+  from GitHub Packages that is not on Maven Central (CI uses the workflow token):
+
+  ```xml
+  <settings>
+    <servers>
+      <server>
+        <id>github</id>
+        <username>YOUR_GITHUB_USER</username>
+        <password>YOUR_TOKEN_WITH_READ_PACKAGES</password>
+      </server>
+    </servers>
+  </settings>
+  ```
 
 ### Project Structure
 ```

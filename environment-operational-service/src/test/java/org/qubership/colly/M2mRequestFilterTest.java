@@ -1,0 +1,311 @@
+package org.qubership.colly;
+
+import com.netcracker.cloud.security.core.utils.k8s.AudienceName;
+import com.netcracker.cloud.security.core.utils.k8s.KubernetesAudienceToken;
+import com.netcracker.cloud.security.core.utils.k8s.M2MAuthMode;
+import com.netcracker.cloud.security.core.utils.k8s.impl.UrlCache;
+import jakarta.ws.rs.client.ClientRequestContext;
+import jakarta.ws.rs.client.ClientResponseContext;
+import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.core.MultivaluedMap;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+
+import java.net.URI;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit test for the M2M token selection (request half of the fallback algorithm).
+ * The mode is pinned through {@link M2mMode#override}, the kubernetes token comes
+ * from a static mock, the keycloak token from the supplier test seam (no CDI or
+ * OIDC in unit scope).
+ */
+class M2mRequestFilterTest {
+
+    private static final String AUTH = "Authorization";
+    private static final URI INVENTORY_URI =
+            URI.create("http://envgene-inventory-service/colly/v2/inventory-service/internal/cluster-infos");
+
+    private ClientRequestContext requestContext;
+    private MultivaluedMap<String, Object> headers;
+    private AtomicInteger keycloakLookups;
+    private M2mRequestFilter filter;
+    // A bare mock would no-op setProperty/getProperty; the filter hands the
+    // keycloak decision to the response half via the request properties.
+    private final Map<String, Object> requestProperties = new HashMap<>();
+
+    @BeforeEach
+    void setUp() {
+        keycloakLookups = new AtomicInteger();
+        // supplier seam: "kc-token" is the keycloak token the service-client would fetch
+        filter = new M2mRequestFilter(() -> keycloakLookups.incrementAndGet() == 1 ? "kc-token" : null);
+        requestContext = mock(ClientRequestContext.class);
+        headers = new MultivaluedHashMap<>();
+        when(requestContext.getHeaders()).thenReturn(headers);
+        when(requestContext.getUri()).thenReturn(INVENTORY_URI);
+        doAnswer(invocation -> {
+            requestProperties.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(requestContext).setProperty(anyString(), any());
+        when(requestContext.getProperty(anyString()))
+                .thenAnswer(invocation -> requestProperties.get(invocation.getArgument(0)));
+    }
+
+    @AfterEach
+    void tearDown() {
+        M2mMode.clearOverride();
+        M2mTokenRoute.endRequest();
+        M2mTokenRoute.clearCache();
+    }
+
+    @Test
+    void user_token_request_is_left_untouched() {
+        headers.putSingle(AUTH, "Bearer user-token");
+        M2mTokenRoute.markUserToken();
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            filter.filter(requestContext);
+
+            assertEquals("Bearer user-token", headers.getFirst(AUTH));
+            assertEquals(M2mTokenRoute.Route.USER_TOKEN, M2mTokenRoute.route());
+            k8s.verifyNoInteractions();
+            assertEquals(0, keycloakLookups.get());
+        }
+    }
+
+    @Test
+    void legacy_mode_uses_keycloak_token() {
+        filter.filter(requestContext);
+
+        assertEquals("Bearer kc-token", headers.getFirst(AUTH));
+        assertEquals(M2mTokenRoute.Route.KEYCLOAK, M2mTokenRoute.route());
+    }
+
+    @Test
+    void legacy_mode_without_keycloak_token_sends_no_authorization() {
+        // No IdP reachable: the request goes out without an Authorization header,
+        // same as the pre-migration behavior on token-fetch failure.
+        filter = new M2mRequestFilter(() -> null);
+        filter.filter(requestContext);
+
+        assertNull(headers.getFirst(AUTH));
+        assertEquals(M2mTokenRoute.Route.KEYCLOAK, M2mTokenRoute.route());
+    }
+
+    @Test
+    void hybrid_mode_uses_kubernetes_token_when_available() {
+        M2mMode.override(M2MAuthMode.HYBRID);
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            k8s.when(() -> KubernetesAudienceToken.getToken(AudienceName.NETCRACKER)).thenReturn("k8s-token");
+
+            filter.filter(requestContext);
+
+            assertEquals("Bearer k8s-token", headers.getFirst(AUTH));
+            assertEquals(M2mTokenRoute.Route.KUBERNETES, M2mTokenRoute.route());
+            k8s.verify(() -> KubernetesAudienceToken.getToken(AudienceName.NETCRACKER));
+            assertEquals(0, keycloakLookups.get(), "keycloak must not be consulted when the k8s token is available");
+        }
+    }
+
+    @Test
+    void k8s_mode_uses_kubernetes_token_when_available() {
+        M2mMode.override(M2MAuthMode.K8S);
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            k8s.when(() -> KubernetesAudienceToken.getToken(AudienceName.NETCRACKER)).thenReturn("k8s-token");
+
+            filter.filter(requestContext);
+
+            assertEquals("Bearer k8s-token", headers.getFirst(AUTH));
+            assertEquals(M2mTokenRoute.Route.KUBERNETES, M2mTokenRoute.route());
+            assertEquals(0, keycloakLookups.get());
+        }
+    }
+
+    @Test
+    void hybrid_mode_falls_back_to_keycloak_when_kubernetes_token_unavailable() {
+        M2mMode.override(M2MAuthMode.HYBRID);
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            k8s.when(() -> KubernetesAudienceToken.getToken(AudienceName.NETCRACKER))
+                    .thenThrow(new IllegalArgumentException("no projected token volume"));
+
+            filter.filter(requestContext);
+
+            assertEquals("Bearer kc-token", headers.getFirst(AUTH));
+            assertEquals(M2mTokenRoute.Route.KEYCLOAK, M2mTokenRoute.route());
+            assertEquals(M2mTokenRoute.KeycloakReason.ACQUISITION_FALLBACK, M2mTokenRoute.keycloakReason());
+            assertEquals(1, keycloakLookups.get());
+        }
+    }
+
+    @Test
+    void k8s_mode_fails_loudly_when_kubernetes_token_unavailable() {
+        M2mMode.override(M2MAuthMode.K8S);
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            k8s.when(() -> KubernetesAudienceToken.getToken(AudienceName.NETCRACKER))
+                    .thenThrow(new IllegalArgumentException("no projected token volume"));
+
+            assertThrows(IllegalStateException.class, () -> filter.filter(requestContext));
+
+            assertNull(headers.getFirst(AUTH), "no unauthenticated request may be sent in k8s mode");
+            assertEquals(M2mTokenRoute.Route.KUBERNETES, M2mTokenRoute.route());
+            assertEquals(0, keycloakLookups.get(), "k8s mode must never fall back to keycloak");
+        }
+    }
+
+    @Test
+    void cached_keycloak_peer_skips_kubernetes_attempt() {
+        M2mMode.override(M2MAuthMode.HYBRID);
+        M2mTokenRoute.beginRequest(INVENTORY_URI);
+        M2mTokenRoute.cache().store(M2mTokenRoute.cachedKey());
+        M2mTokenRoute.endRequest();
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            filter.filter(requestContext);
+
+            assertEquals("Bearer kc-token", headers.getFirst(AUTH));
+            assertEquals(M2mTokenRoute.Route.KEYCLOAK, M2mTokenRoute.route());
+            k8s.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void forced_keycloak_retry_ignores_available_kubernetes_token() {
+        M2mMode.override(M2MAuthMode.HYBRID);
+        M2mTokenRoute.forceKeycloakOnce();
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            filter.filter(requestContext);
+
+            assertEquals("Bearer kc-token", headers.getFirst(AUTH));
+            assertEquals(M2mTokenRoute.Route.KEYCLOAK, M2mTokenRoute.route());
+            assertEquals(M2mTokenRoute.KeycloakReason.UNAUTHORIZED_RETRY, M2mTokenRoute.keycloakReason());
+            k8s.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void cached_key_is_computed_from_request_uri() {
+        filter.filter(requestContext);
+
+        String key = M2mTokenRoute.cachedKey();
+        assertFalse(key == null || key.isEmpty());
+        assertTrue(key.contains("envgene-inventory-service"), "cache key must be host-based, got: " + key);
+    }
+
+    @Test
+    void legacy_mode_never_touches_the_kubernetes_token_api() {
+        M2mMode.override(M2MAuthMode.LEGACY);
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            filter.filter(requestContext);
+
+            assertEquals("Bearer kc-token", headers.getFirst(AUTH));
+            assertEquals(1, keycloakLookups.get());
+            k8s.verifyNoInteractions();
+        }
+    }
+
+    // ---- response half: the per-URL decision cache ----
+    // The response half reads its decision from the request property the request
+    // half set (in production it runs on the Vert.x callback thread), so these
+    // tests run the real request half first instead of simulating the route.
+
+    private static String keyOf() {
+        return UrlCache.calculateCacheKey(INVENTORY_URI);
+    }
+
+    private ClientResponseContext response(int status) {
+        ClientResponseContext responseContext = mock(ClientResponseContext.class);
+        when(responseContext.getStatus()).thenReturn(status);
+        return responseContext;
+    }
+
+    @Test
+    void hybrid_keycloak_fallback_success_caches_the_peer() {
+        M2mMode.override(M2MAuthMode.HYBRID);
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            k8s.when(() -> KubernetesAudienceToken.getToken(AudienceName.NETCRACKER))
+                    .thenThrow(new IllegalArgumentException("no projected token volume"));
+
+            filter.filter(requestContext);
+            assertEquals("Bearer kc-token", headers.getFirst(AUTH));
+
+            filter.filter(requestContext, response(200));
+
+            assertTrue(M2mTokenRoute.cache().containsKey(keyOf()));
+        }
+    }
+
+    @Test
+    void hybrid_keycloak_success_after_401_retry_caches_the_peer() {
+        M2mMode.override(M2MAuthMode.HYBRID);
+        M2mTokenRoute.forceKeycloakOnce();
+
+        filter.filter(requestContext);
+        assertEquals("Bearer kc-token", headers.getFirst(AUTH));
+
+        filter.filter(requestContext, response(200));
+
+        assertTrue(M2mTokenRoute.cache().containsKey(keyOf()));
+    }
+
+    @Test
+    void hybrid_kubernetes_success_is_not_cached() {
+        // The peer accepted the k8s token: nothing to remember.
+        M2mMode.override(M2MAuthMode.HYBRID);
+
+        try (MockedStatic<KubernetesAudienceToken> k8s = mockStatic(KubernetesAudienceToken.class)) {
+            k8s.when(() -> KubernetesAudienceToken.getToken(AudienceName.NETCRACKER)).thenReturn("k8s-token");
+
+            filter.filter(requestContext);
+            assertEquals("Bearer k8s-token", headers.getFirst(AUTH));
+
+            filter.filter(requestContext, response(200));
+
+            assertFalse(M2mTokenRoute.cache().containsKey(keyOf()));
+        }
+    }
+
+    @Test
+    void hybrid_keycloak_401_is_not_cached() {
+        M2mMode.override(M2MAuthMode.HYBRID);
+        M2mTokenRoute.forceKeycloakOnce();
+
+        filter.filter(requestContext);
+
+        filter.filter(requestContext, response(401));
+
+        assertFalse(M2mTokenRoute.cache().containsKey(keyOf()));
+    }
+
+    @Test
+    void legacy_success_is_not_cached() {
+        filter.filter(requestContext);
+        assertEquals("Bearer kc-token", headers.getFirst(AUTH));
+
+        filter.filter(requestContext, response(200));
+
+        assertFalse(M2mTokenRoute.cache().containsKey(keyOf()));
+    }
+}
