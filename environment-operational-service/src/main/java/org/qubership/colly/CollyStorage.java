@@ -1,6 +1,5 @@
 package org.qubership.colly;
 
-import com.netcracker.cloud.security.core.utils.k8s.M2MAuthMode;
 import io.quarkus.logging.Log;
 import io.quarkus.runtime.StartupEvent;
 import io.quarkus.scheduler.Scheduled;
@@ -9,7 +8,6 @@ import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.qubership.colly.cloudpassport.CloudPassportEnvironment;
 import org.qubership.colly.cloudpassport.ClusterInfo;
@@ -60,35 +58,7 @@ public class CollyStorage {
         this.clusterSyncLock = clusterSyncLock;
     }
 
-    /**
-     * getClusterInfos with the M2M 401 fallback: when a request sent with a
-     * kubernetes token is rejected with 401 in hybrid mode (peer not migrated yet),
-     * retry once with the keycloak token and remember the URL so subsequent calls
-     * skip the k8s attempt. k8s mode and user-token requests never retry: their
-     * 401s propagate to the caller as is. The retry re-sends the request, so it is
-     * safe only for an idempotent call like this one.
-     */
-    List<ClusterInfo> fetchClusterInfos() {
-        try {
-            return envgeneInventoryServiceRest.getClusterInfos();
-        } catch (WebApplicationException e) {
-            if (e.getResponse().getStatus() == Response.Status.UNAUTHORIZED.getStatusCode()
-                    && M2mTokenRoute.route() == M2mTokenRoute.Route.KUBERNETES
-                    && M2mMode.current() == M2MAuthMode.HYBRID) {
-                Log.debugf("M2M 401 from inventory-service, retrying with keycloak token");
-                M2mTokenRoute.forceKeycloakOnce();
-                return envgeneInventoryServiceRest.getClusterInfos();
-            }
-            throw e;
-        } finally {
-            M2mTokenRoute.endRequest();
-        }
-    }
-
     void onStart(@Observes StartupEvent event) {
-        // Resolve M2M_AUTH_MODE once: an unsupported value must stop the pod here
-        // instead of failing on the first outgoing M2M call.
-        M2mMode.verify();
         try {
             syncAllClusters();
         } catch (Exception e) {
@@ -113,7 +83,7 @@ public class CollyStorage {
         try {
             Log.info("Task for sync resources from clusters has started");
             Date startTime = new Date();
-            List<ClusterInfo> clusterInfos = fetchClusterInfos();
+            List<ClusterInfo> clusterInfos = OidcClientHeadersFactory.retryWithKeycloakOn401(envgeneInventoryServiceRest::getClusterInfos);
             List<String> clusterNames = clusterInfos.stream().map(ClusterInfo::name).toList();
             Log.info("Cloud passports loaded for clusters: " + clusterNames);
 
@@ -145,7 +115,7 @@ public class CollyStorage {
         if (clusterId == null || clusterId.isEmpty()) {
             throw new IllegalArgumentException("Cluster id is null");
         }
-        List<ClusterInfo> clusterInfos = fetchClusterInfos();
+        List<ClusterInfo> clusterInfos = OidcClientHeadersFactory.retryWithKeycloakOn401(envgeneInventoryServiceRest::getClusterInfos);
         ClusterInfo clusterToSync = clusterInfos.stream()
                 .filter(clusterInfo -> clusterId.equals(clusterInfo.id()))
                 .findFirst()
@@ -176,7 +146,7 @@ public class CollyStorage {
     }
 
     public List<EnvironmentDTO> getEnvironments() {
-        List<ClusterInfo> clusterInfos = fetchClusterInfos();
+        List<ClusterInfo> clusterInfos = OidcClientHeadersFactory.retryWithKeycloakOn401(envgeneInventoryServiceRest::getClusterInfos);
 
         List<Environment> operationalEnvironments = environmentRepository.findAll();
         List<EnvironmentDTO> result = new ArrayList<>();

@@ -39,49 +39,8 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- okhttp 5.x ships two artifacts: `okhttp` is a metadata jar and the
-                 classes live in `okhttp-jvm`. kubernetes-client 25 needs okhttp 5,
-                 while client-java-proto and k8s-utils still declare okhttp 4.12 —
-                 that would put two okhttp3 implementations of different majors on
-                 the classpath, and whichever comes first wins. Pin the 5.1.0 pair
-                 so exactly one implementation is present, plus okio 3.18.1 for the
-                 okio.Socket class okhttp 5 uses. -->
-            <dependency>
-                <groupId>com.squareup.okhttp3</groupId>
-                <artifactId>okhttp</artifactId>
-                <version>5.1.0</version>
-            </dependency>
-            <dependency>
-                <groupId>com.squareup.okhttp3</groupId>
-                <artifactId>okhttp-jvm</artifactId>
-                <version>5.1.0</version>
-            </dependency>
-            <dependency>
-                <groupId>com.squareup.okio</groupId>
-                <artifactId>okio</artifactId>
-                <version>3.18.1</version>
-            </dependency>
-            <dependency>
-                <groupId>com.squareup.okio</groupId>
-                <artifactId>okio-jvm</artifactId>
-                <version>3.18.1</version>
-            </dependency>
         </dependencies>
     </dependencyManagement>
-
-    <!-- k8s-utils is not on Maven Central, so it is resolved from the
-         organisation's GitHub Packages. CI authenticates with GITHUB_TOKEN through
-         the `github` server in settings.xml; a local build needs the same server
-         entry (see the Build section of the README). -->
-    <repositories>
-        <repository>
-            <id>github</id>
-            <url>https://maven.pkg.github.com/netcracker/*</url>
-            <snapshots>
-                <enabled>false</enabled>
-            </snapshots>
-        </repository>
-    </repositories>
 
     <dependencies>
         <dependency>
@@ -112,19 +71,6 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-oidc-client</artifactId>
-        </dependency>
-        <!-- k8s-utils carries the mode enum (M2MAuthMode), the projected-token
-             reader (KubernetesAudienceToken/AudienceName) and the per-URL
-             401-fallback cache (impl.UrlCache), which is the same set the platform
-             M2M libraries build on. The platform's Quarkus M2M client extension is
-             deliberately not on the classpath: it resolves the keycloak token
-             endpoint from a fixed IdP realm and cannot be pointed at the realm this
-             chart configures, so the keycloak half is served by this service's own
-             service-client OIDC call (see M2mRequestFilter). -->
-        <dependency>
-            <groupId>com.netcracker.cloud.security.core.utils</groupId>
-            <artifactId>k8s-utils</artifactId>
-            <version>3.3.2</version>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>

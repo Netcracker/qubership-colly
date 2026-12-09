@@ -13,7 +13,6 @@ The Qubership Colly Helm chart provides a complete deployment solution for Kuber
 | `NAMESPACE`         | Kubernetes namespace for deployment   | `qubership-colly` |
 | `CLOUD_PUBLIC_HOST` | Public host for ingress configuration | -                 |
 | `M2M_AUTH_MODE`     | Service-to-service authentication: `legacy` (Keycloak client credentials), `hybrid` (ServiceAccount token with Keycloak fallback) or `k8s` (ServiceAccount token only) | `legacy` |
-| `KUBERNETES_M2M_EXPIRATION_SECONDS` | Lifetime of the projected ServiceAccount tokens, in seconds | `3600` |
 
 ### Envgene Inventory Service (`colly.envgeneInventoryService`)
 
@@ -157,8 +156,8 @@ The Helm chart creates the following Kubernetes resources:
 2. **Service** - ClusterIP service exposing port 8080
 3. **Ingress** - Ingress configuration with dynamic hostname
 4. **Secret** - Stores sensitive data (DB credentials, IDP secrets)
-5. **ServiceAccount** - Identity for the projected ServiceAccount tokens
-   (`hybrid` and `k8s` modes)
+5. **ServiceAccount** - Identity for the projected ServiceAccount token
+   (`hybrid` and `k8s` modes only)
 
 ## Upgrade
 

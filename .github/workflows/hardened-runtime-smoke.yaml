@@ -19,7 +19,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 jobs:
   smoke:
@@ -55,16 +54,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          # environment-operational-service resolves one dependency from GitHub
-          # Packages; without the server entry the build cannot authenticate.
-          server-id: github
-          server-username: GITHUB_ACTOR
-          server-password: GITHUB_TOKEN
 
       - name: Build jar
         working-directory: ${{ matrix.component }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: mvn -B -DskipTests package
 
       - name: Build image

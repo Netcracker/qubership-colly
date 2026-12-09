@@ -2,17 +2,9 @@
 CLOUD_PUBLIC_HOST: fff
 NAMESPACE: qubership-colly
 MANAGED_BY: Helm
-# M2M authentication mode: legacy (default, Keycloak client-credentials only) |
-# hybrid (Kubernetes ServiceAccount token with fallback to Keycloak) | k8s
-# (Kubernetes ServiceAccount token only, no fallback). hybrid/k8s make the
-# deployment project ServiceAccount tokens and mount the platform `topology`
-# ConfigMap; k8s must only be enabled once every peer accepts Kubernetes tokens.
-# Any other value makes helm template fail. See values.schema.json.
+# M2M authentication mode: legacy (Keycloak client credentials) | hybrid
+# (ServiceAccount token, Keycloak on 401) | k8s (ServiceAccount token only).
 M2M_AUTH_MODE: legacy
-# Lifetime of the projected ServiceAccount tokens in seconds. Keep it within the
-# cluster's maximum ServiceAccount token expiration (the API server TokenRequest
-# setting).
-KUBERNETES_M2M_EXPIRATION_SECONDS: 3600
 colly:
   global:
   envgeneInventoryService:

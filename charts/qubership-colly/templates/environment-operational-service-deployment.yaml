@@ -1,5 +1,5 @@
 ---
-{{- if not (or (eq .Values.M2M_AUTH_MODE "legacy") (eq .Values.M2M_AUTH_MODE "hybrid") (eq .Values.M2M_AUTH_MODE "k8s")) }}
+{{- if not (has .Values.M2M_AUTH_MODE (list "legacy" "hybrid" "k8s")) }}
 {{- fail (printf "M2M_AUTH_MODE must be 'legacy', 'hybrid' or 'k8s' (got: %v)" .Values.M2M_AUTH_MODE) }}
 {{- end }}
 apiVersion: apps/v1
@@ -33,44 +33,15 @@ spec:
         app.kubernetes.io/part-of: qubership-colly
         app.kubernetes.io/technology: java
     spec:
+      {{- if ne .Values.M2M_AUTH_MODE "legacy" }}
       serviceAccountName: {{ .Values.colly.environmentOperationalService.serviceName }}
-      {{- if or (eq .Values.M2M_AUTH_MODE "hybrid") (eq .Values.M2M_AUTH_MODE "k8s") }}
-      # Projected ServiceAccount tokens and the platform `topology` ConfigMap,
-      # kept in step with the platform's default M2M volumes: this chart does not
-      # depend on the platform Helm library that renders them. Renders nothing in
-      # legacy mode.
       volumes:
-        - name: topology
-          configMap:
-            name: topology
-            # optional: the ConfigMap is created by Cloud Core and is absent in a
-            # namespace that only runs this chart; a missing volume would otherwise
-            # keep the pod in ContainerCreating forever.
-            optional: true
         - name: projected-netcracker-token
           projected:
-            defaultMode: 292
             sources:
               - serviceAccountToken:
                   path: token
                   audience: netcracker
-                  expirationSeconds: {{ default 3600 .Values.KUBERNETES_M2M_EXPIRATION_SECONDS }}
-        - name: projected-dbaas-token
-          projected:
-            defaultMode: 292
-            sources:
-              - serviceAccountToken:
-                  path: token
-                  audience: dbaas
-                  expirationSeconds: {{ default 3600 .Values.KUBERNETES_M2M_EXPIRATION_SECONDS }}
-        - name: projected-maas-token
-          projected:
-            defaultMode: 292
-            sources:
-              - serviceAccountToken:
-                  path: token
-                  audience: maas
-                  expirationSeconds: {{ default 3600 .Values.KUBERNETES_M2M_EXPIRATION_SECONDS }}
       {{- end }}
       containers:
         - env:
@@ -145,19 +116,9 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 3
-          {{- if or (eq .Values.M2M_AUTH_MODE "hybrid") (eq .Values.M2M_AUTH_MODE "k8s") }}
-          # Token paths the platform M2M libraries read; renders nothing in legacy mode.
+          {{- if ne .Values.M2M_AUTH_MODE "legacy" }}
           volumeMounts:
-            - name: topology
-              mountPath: /etc/topology
-              readOnly: true
             - name: projected-netcracker-token
               mountPath: /var/run/secrets/tokens/netcracker
-              readOnly: true
-            - name: projected-dbaas-token
-              mountPath: /var/run/secrets/tokens/dbaas
-              readOnly: true
-            - name: projected-maas-token
-              mountPath: /var/run/secrets/tokens/maas
               readOnly: true
           {{- end }}
