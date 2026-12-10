@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -165,7 +166,7 @@ class InventoryServiceM2mClientTest {
         client.getClusterInfos();
 
         // 1st call: SA token, 401, Keycloak. 2nd call: SA token again, nothing remembered or leaked.
-        verify(rest, org.mockito.Mockito.times(2)).getClusterInfos("Bearer k8s-token");
-        verify(rest, org.mockito.Mockito.times(1)).getClusterInfos("Bearer kc-token");
+        verify(rest, times(2)).getClusterInfos("Bearer k8s-token");
+        verify(rest, times(1)).getClusterInfos("Bearer kc-token");
     }
 }

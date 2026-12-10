@@ -7,6 +7,8 @@ import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
 import org.eclipse.microprofile.rest.client.ext.ClientHeadersFactory;
 
+import static jakarta.ws.rs.core.HttpHeaders.AUTHORIZATION;
+
 /**
  * ClientHeadersFactory for operational-service. It keeps no state and picks the
  * {@code Authorization} header in this order:
@@ -20,6 +22,8 @@ import org.eclipse.microprofile.rest.client.ext.ClientHeadersFactory;
 @ApplicationScoped
 public class OidcClientHeadersFactory implements ClientHeadersFactory {
 
+    private static final String BEARER_PREFIX = "Bearer ";
+
     @Inject
     M2mTokenProvider tokens;
 
@@ -30,17 +34,17 @@ public class OidcClientHeadersFactory implements ClientHeadersFactory {
 
         // The caller chose the token explicitly (M2M call); it wins over the user's token
         // so that the decision of the calling code is never silently replaced.
-        String explicit = clientOutgoingHeaders == null ? null : clientOutgoingHeaders.getFirst("Authorization");
+        String explicit = clientOutgoingHeaders == null ? null : clientOutgoingHeaders.getFirst(AUTHORIZATION);
         if (explicit != null && !explicit.isEmpty()) {
-            result.add("Authorization", explicit);
+            result.add(AUTHORIZATION, explicit);
             return result;
         }
 
         // Otherwise propagate the user's token from the incoming request
-        if (incomingHeaders != null && incomingHeaders.containsKey("Authorization")) {
-            String authHeader = incomingHeaders.getFirst("Authorization");
-            if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                result.add("Authorization", authHeader);
+        if (incomingHeaders != null && incomingHeaders.containsKey(AUTHORIZATION)) {
+            String authHeader = incomingHeaders.getFirst(AUTHORIZATION);
+            if (authHeader != null && authHeader.startsWith(BEARER_PREFIX)) {
+                result.add(AUTHORIZATION, authHeader);
                 Log.debugf("Propagating user token to inventory-service");
                 return result;
             }
@@ -49,7 +53,7 @@ public class OidcClientHeadersFactory implements ClientHeadersFactory {
         // Fall back to client credentials flow for service-to-service calls
         String accessToken = tokens.keycloakToken();
         if (accessToken != null && !accessToken.isEmpty()) {
-            result.add("Authorization", "Bearer " + accessToken);
+            result.add(AUTHORIZATION, BEARER_PREFIX + accessToken);
             Log.debugf("Propagating service access token via client credentials");
         } else {
             Log.warn("Failed to obtain access token via client credentials");

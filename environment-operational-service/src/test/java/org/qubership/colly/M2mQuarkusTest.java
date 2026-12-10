@@ -89,7 +89,8 @@ class M2mQuarkusTest {
     void hybrid_m2m_call_sends_service_account_token() {
         m2mClient.getClusterInfos();
 
-        assertEquals(List.of("Bearer " + K8S_TOKEN), received);
+        assertEquals(1, received.size());
+        assertEquals("Bearer " + K8S_TOKEN, received.get(0));
     }
 
     @Test

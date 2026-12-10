@@ -20,14 +20,20 @@ import java.util.Optional;
 @ApplicationScoped
 public class M2mTokenProvider {
 
+    private final OidcClients oidcClients;
+    private final M2mAuthMode mode;
+    private final Path kubernetesTokenFile;
+
     @Inject
-    OidcClients oidcClients;
-
-    @ConfigProperty(name = "m2m.auth.mode", defaultValue = "legacy")
-    M2mAuthMode mode;
-
-    @ConfigProperty(name = "colly.m2m.kubernetes-token-file", defaultValue = "/var/run/secrets/tokens/netcracker/token")
-    Path kubernetesTokenFile;
+    public M2mTokenProvider(
+            OidcClients oidcClients,
+            @ConfigProperty(name = "m2m.auth.mode", defaultValue = "legacy") M2mAuthMode mode,
+            @ConfigProperty(name = "colly.m2m.kubernetes-token-file",
+                    defaultValue = "/var/run/secrets/tokens/netcracker/token") Path kubernetesTokenFile) {
+        this.oidcClients = oidcClients;
+        this.mode = mode;
+        this.kubernetesTokenFile = kubernetesTokenFile;
+    }
 
     M2mAuthMode mode() {
         return mode;

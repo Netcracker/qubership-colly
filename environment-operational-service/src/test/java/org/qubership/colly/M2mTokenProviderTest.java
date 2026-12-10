@@ -21,41 +21,46 @@ class M2mTokenProviderTest {
     @TempDir
     Path tempDir;
 
-    private M2mTokenProvider provider;
+    private Path tokenFile;
 
     @BeforeEach
     void setUp() throws Exception {
-        provider = new M2mTokenProvider();
-        provider.oidcClients = mock(OidcClients.class);
-        provider.kubernetesTokenFile = tempDir.resolve("token");
-        Files.writeString(provider.kubernetesTokenFile, "k8s-token\n");
+        tokenFile = tempDir.resolve("token");
+        Files.writeString(tokenFile, "k8s-token\n");
+    }
+
+    private M2mTokenProvider provider(M2mAuthMode mode) {
+        return new M2mTokenProvider(mock(OidcClients.class), mode, tokenFile);
+    }
+
+    @Test
+    void exposes_the_configured_mode() {
+        assertEquals(M2mAuthMode.HYBRID, provider(M2mAuthMode.HYBRID).mode());
     }
 
     @Test
     void reads_and_trims_the_token() {
-        provider.mode = M2mAuthMode.HYBRID;
-        assertEquals(Optional.of("k8s-token"), provider.serviceAccountToken());
+        assertEquals(Optional.of("k8s-token"), provider(M2mAuthMode.HYBRID).serviceAccountToken());
     }
 
     @Test
     void picks_up_a_rotated_token_without_restart() throws Exception {
-        provider.mode = M2mAuthMode.HYBRID;
+        M2mTokenProvider provider = provider(M2mAuthMode.HYBRID);
         provider.serviceAccountToken();
-        Files.writeString(provider.kubernetesTokenFile, "rotated-token");
+        Files.writeString(tokenFile, "rotated-token");
         assertEquals(Optional.of("rotated-token"), provider.serviceAccountToken());
     }
 
     @Test
     void hybrid_without_token_file_returns_empty() throws Exception {
-        Files.delete(provider.kubernetesTokenFile);
-        provider.mode = M2mAuthMode.HYBRID;
-        assertEquals(Optional.empty(), provider.serviceAccountToken());
+        Files.delete(tokenFile);
+        assertEquals(Optional.empty(), provider(M2mAuthMode.HYBRID).serviceAccountToken());
     }
 
     @Test
     void k8s_without_token_file_fails() throws Exception {
-        Files.delete(provider.kubernetesTokenFile);
-        provider.mode = M2mAuthMode.K8S;
+        Files.delete(tokenFile);
+        M2mTokenProvider provider = provider(M2mAuthMode.K8S);
         assertThrows(IllegalStateException.class, provider::serviceAccountToken);
     }
 }
