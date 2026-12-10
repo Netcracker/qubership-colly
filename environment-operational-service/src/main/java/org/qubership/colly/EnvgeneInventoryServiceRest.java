@@ -18,4 +18,13 @@ public interface EnvgeneInventoryServiceRest {
     @Path("/internal/cluster-infos")
     List<ClusterInfo> getClusterInfos();
 
+    /**
+     * Same call with an explicit {@code Authorization} header. Used by
+     * {@link InventoryServiceM2mClient}; user requests use {@link #getClusterInfos()}.
+     */
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("/internal/cluster-infos")
+    List<ClusterInfo> getClusterInfos(@HeaderParam("Authorization") String authorization);
+
 }

@@ -27,6 +27,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 @ApplicationScoped
 public class CollyStorage {
@@ -37,6 +38,7 @@ public class CollyStorage {
     private final ClusterRepository clusterRepository;
     private final EnvironmentRepository environmentRepository;
     private final EnvgeneInventoryServiceRest envgeneInventoryServiceRest;
+    private final InventoryServiceM2mClient inventoryServiceM2mClient;
     private final Executor executor;
     private final EnvironmentMapper environmentMapper;
     private final ClusterSyncLock clusterSyncLock;
@@ -48,11 +50,13 @@ public class CollyStorage {
                         EnvironmentRepository environmentRepository,
                         EnvironmentMapper environmentMapper,
                         ClusterSyncLock clusterSyncLock,
-                        @RestClient EnvgeneInventoryServiceRest envgeneInventoryServiceRest) {
+                        @RestClient EnvgeneInventoryServiceRest envgeneInventoryServiceRest,
+                        InventoryServiceM2mClient inventoryServiceM2mClient) {
         this.clusterResourcesLoader = clusterResourcesLoader;
         this.clusterRepository = clusterRepository;
         this.environmentRepository = environmentRepository;
         this.envgeneInventoryServiceRest = envgeneInventoryServiceRest;
+        this.inventoryServiceM2mClient = inventoryServiceM2mClient;
         this.executor = Executors.newVirtualThreadPerTaskExecutor();
         this.environmentMapper = environmentMapper;
         this.clusterSyncLock = clusterSyncLock;
@@ -76,6 +80,19 @@ public class CollyStorage {
     }
 
     void syncAllClusters() {
+        // Startup and scheduled sync: no user, the service calls the inventory as itself
+        syncAllClusters(inventoryServiceM2mClient::getClusterInfos);
+    }
+
+    /**
+     * Same sync, triggered from a user request: the inventory-service is called with
+     * the user's token, like the other user-facing calls.
+     */
+    void syncAllClustersAsCurrentUser() {
+        syncAllClusters(envgeneInventoryServiceRest::getClusterInfos);
+    }
+
+    private void syncAllClusters(Supplier<List<ClusterInfo>> clusterInfosSource) {
         if (!syncRunning.compareAndSet(false, true)) {
             Log.info("syncAllClusters is already running, skipping");
             return;
@@ -83,7 +100,7 @@ public class CollyStorage {
         try {
             Log.info("Task for sync resources from clusters has started");
             Date startTime = new Date();
-            List<ClusterInfo> clusterInfos = OidcClientHeadersFactory.retryWithKeycloakOn401(envgeneInventoryServiceRest::getClusterInfos);
+            List<ClusterInfo> clusterInfos = clusterInfosSource.get();
             List<String> clusterNames = clusterInfos.stream().map(ClusterInfo::name).toList();
             Log.info("Cloud passports loaded for clusters: " + clusterNames);
 
@@ -115,7 +132,7 @@ public class CollyStorage {
         if (clusterId == null || clusterId.isEmpty()) {
             throw new IllegalArgumentException("Cluster id is null");
         }
-        List<ClusterInfo> clusterInfos = OidcClientHeadersFactory.retryWithKeycloakOn401(envgeneInventoryServiceRest::getClusterInfos);
+        List<ClusterInfo> clusterInfos = envgeneInventoryServiceRest.getClusterInfos();
         ClusterInfo clusterToSync = clusterInfos.stream()
                 .filter(clusterInfo -> clusterId.equals(clusterInfo.id()))
                 .findFirst()
@@ -146,7 +163,7 @@ public class CollyStorage {
     }
 
     public List<EnvironmentDTO> getEnvironments() {
-        List<ClusterInfo> clusterInfos = OidcClientHeadersFactory.retryWithKeycloakOn401(envgeneInventoryServiceRest::getClusterInfos);
+        List<ClusterInfo> clusterInfos = envgeneInventoryServiceRest.getClusterInfos();
 
         List<Environment> operationalEnvironments = environmentRepository.findAll();
         List<EnvironmentDTO> result = new ArrayList<>();

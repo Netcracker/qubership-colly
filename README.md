@@ -178,7 +178,9 @@ For detailed configuration options including application properties, environment
 
 The Helm chart takes `M2M_AUTH_MODE` (`legacy` by default, `hybrid`, `k8s`). It sets
 the token that `environment-operational-service` sends to `envgene-inventory-service`
-when no user token is present. `legacy` uses the Keycloak client-credentials flow.
+when it calls it as itself, i.e. at startup and in the scheduled sync (a call made while
+serving a user request carries the user's token). `legacy` uses the Keycloak
+client-credentials flow.
 `hybrid` sends the pod's projected ServiceAccount token (audience `netcracker`) and
 retries once with the Keycloak token when the peer answers `401`. `k8s` sends the
 ServiceAccount token only. Hybrid and k8s render a dedicated ServiceAccount and the
