@@ -4,12 +4,17 @@ import com.sun.net.httpserver.HttpServer;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
+import io.quarkus.test.security.TestSecurity;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -23,14 +28,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static io.restassured.RestAssured.given;
 
 /**
  * Proves the hybrid M2M flow in the real client stack, with the inventory-service
- * faked by a JDK HttpServer: the M2M call carries the ServiceAccount token read from
- * the (fake) token file, a 401 is retried once with another token, and a call that is
- * not an M2M call never carries the ServiceAccount token.
+ * faked by a JDK HttpServer: a call without a user carries the ServiceAccount token
+ * read from the (fake) token file, a user request carries the user's token, and a 401
+ * to the ServiceAccount token switches later calls to client credentials. The switch
+ * lasts for the application's lifetime, so the tests run in order.
  */
 @QuarkusTest
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @TestProfile(M2mQuarkusTest.Profile.class)
 class M2mQuarkusTest {
 
@@ -82,36 +91,44 @@ class M2mQuarkusTest {
     @RestClient
     EnvgeneInventoryServiceRest inventoryServiceRest;
 
-    @Inject
-    InventoryServiceM2mClient m2mClient;
-
     @Test
-    void hybrid_m2m_call_sends_service_account_token() {
-        m2mClient.getClusterInfos();
-
-        assertEquals(1, received.size());
-        assertEquals("Bearer " + K8S_TOKEN, received.get(0));
-    }
-
-    @Test
-    void hybrid_m2m_401_is_retried_once_without_service_account_token() {
-        pending401s.set(1);
-
-        m2mClient.getClusterInfos();
-
-        assertEquals(2, received.size(), "the 401 must be retried exactly once");
-        assertEquals("Bearer " + K8S_TOKEN, received.get(0));
-        // The OIDC client may be unavailable in tests, so the retry can go out without
-        // a header; what matters is that it is not the ServiceAccount token.
-        assertNotEquals("Bearer " + K8S_TOKEN, received.get(1));
-    }
-
-    @Test
-    void call_that_is_not_m2m_never_carries_service_account_token() {
+    @Order(1)
+    void call_without_user_sends_service_account_token() {
         inventoryServiceRest.getClusterInfos();
 
-        assertEquals(1, received.size());
-        assertNotEquals("Bearer " + K8S_TOKEN, received.get(0));
+        assertEquals(List.of("Bearer " + K8S_TOKEN), received);
+    }
+
+    @Test
+    @Order(2)
+    @TestSecurity(user = "test")
+    void user_request_carries_user_token_and_its_401_does_not_switch_the_mode() {
+        pending401s.set(1);
+
+        given().header("Authorization", "Bearer user-token")
+                .get("/colly/v2/operational-service/environments");
+
+        assertEquals(List.of("Bearer user-token"), received);
+
+        inventoryServiceRest.getClusterInfos();
+        assertEquals("Bearer " + K8S_TOKEN, received.get(1), "a user's 401 must not disable the ServiceAccount token");
+    }
+
+    @Test
+    @Order(3)
+    void hybrid_401_to_service_account_token_switches_to_client_credentials() {
+        pending401s.set(1);
+
+        assertThrows(WebApplicationException.class, inventoryServiceRest::getClusterInfos);
+        inventoryServiceRest.getClusterInfos();
+        inventoryServiceRest.getClusterInfos();
+
+        assertEquals(3, received.size(), "the failed call is not repeated");
+        assertEquals("Bearer " + K8S_TOKEN, received.get(0));
+        // The OIDC client may be unavailable in tests, so later calls can go out without
+        // a header; what matters is that they no longer carry the ServiceAccount token.
+        assertNotEquals("Bearer " + K8S_TOKEN, received.get(1));
+        assertNotEquals("Bearer " + K8S_TOKEN, received.get(2));
     }
 
     public static class Profile implements QuarkusTestProfile {

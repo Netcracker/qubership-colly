@@ -307,7 +307,7 @@ public class ClusterResourcesRest {
             )
             @QueryParam("clusterId") String clusterId) {
         if (clusterId == null || clusterId.isEmpty()) {
-            collyStorage.syncAllClustersAsCurrentUser();
+            collyStorage.syncAllClusters();
         } else {
             collyStorage.syncCluster(clusterId);
         }

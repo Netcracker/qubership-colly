@@ -6,7 +6,7 @@ package org.qubership.colly;
 public enum M2mAuthMode {
     /** Keycloak client credentials only. */
     LEGACY,
-    /** Projected ServiceAccount token, retried once with the Keycloak token on 401. */
+    /** Projected ServiceAccount token; after a 401 to it, the Keycloak token until restart. */
     HYBRID,
     /** Projected ServiceAccount token only. */
     K8S

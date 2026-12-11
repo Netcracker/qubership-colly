@@ -181,8 +181,9 @@ the token that `environment-operational-service` sends to `envgene-inventory-ser
 when it calls it as itself, i.e. at startup and in the scheduled sync (a call made while
 serving a user request carries the user's token). `legacy` uses the Keycloak
 client-credentials flow.
-`hybrid` sends the pod's projected ServiceAccount token (audience `netcracker`) and
-retries once with the Keycloak token when the peer answers `401`. `k8s` sends the
+`hybrid` sends the pod's projected ServiceAccount token (audience `netcracker`); after
+the first `401` to it, later calls use the Keycloak token until the service restarts
+(the failed call is not repeated, the next scheduled sync runs a minute later). `k8s` sends the
 ServiceAccount token only. Hybrid and k8s render a dedicated ServiceAccount and the
 projected token volume. Enable `k8s` only when `envgene-inventory-service` accepts
 ServiceAccount tokens.

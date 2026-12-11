@@ -34,8 +34,22 @@ class M2mTokenProviderTest {
     }
 
     @Test
-    void exposes_the_configured_mode() {
-        assertEquals(M2mAuthMode.HYBRID, provider(M2mAuthMode.HYBRID).mode());
+    void legacy_mode_has_no_service_account_token() {
+        assertEquals(Optional.empty(), provider(M2mAuthMode.LEGACY).serviceAccountToken());
+    }
+
+    @Test
+    void hybrid_switches_to_client_credentials_after_rejection() {
+        M2mTokenProvider provider = provider(M2mAuthMode.HYBRID);
+        provider.serviceAccountTokenRejected();
+        assertEquals(Optional.empty(), provider.serviceAccountToken());
+    }
+
+    @Test
+    void k8s_keeps_the_service_account_token_after_rejection() {
+        M2mTokenProvider provider = provider(M2mAuthMode.K8S);
+        provider.serviceAccountTokenRejected();
+        assertEquals(Optional.of("k8s-token"), provider.serviceAccountToken());
     }
 
     @Test
