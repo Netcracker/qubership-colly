@@ -1,4 +1,7 @@
 ---
+{{- if not (has .Values.M2M_AUTH_MODE (list "legacy" "hybrid" "k8s")) }}
+{{- fail (printf "M2M_AUTH_MODE must be 'legacy', 'hybrid' or 'k8s' (got: %v)" .Values.M2M_AUTH_MODE) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -30,6 +33,16 @@ spec:
         app.kubernetes.io/part-of: qubership-colly
         app.kubernetes.io/technology: java
     spec:
+      {{- if ne .Values.M2M_AUTH_MODE "legacy" }}
+      serviceAccountName: {{ .Values.colly.environmentOperationalService.serviceName }}
+      volumes:
+        - name: projected-netcracker-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  audience: netcracker
+      {{- end }}
       containers:
         - env:
             - name: KUBERNETES_NAMESPACE
@@ -66,6 +79,8 @@ spec:
                   name: {{ .Values.colly.environmentOperationalService.serviceName }}-client-credentials
             - name: QUARKUS_OIDC_TLS_VERIFICATION
               value: none
+            - name: M2M_AUTH_MODE
+              value: {{ .Values.M2M_AUTH_MODE | quote }}
             {{- range $key, $value := .Values.colly.environmentOperationalService.sdPatterns }}
             - name: COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_SD_{{ $key | upper }}_PATTERN
               value: {{ $value | quote }}
@@ -101,3 +116,9 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 3
+          {{- if ne .Values.M2M_AUTH_MODE "legacy" }}
+          volumeMounts:
+            - name: projected-netcracker-token
+              mountPath: /var/run/secrets/tokens/netcracker
+              readOnly: true
+          {{- end }}
