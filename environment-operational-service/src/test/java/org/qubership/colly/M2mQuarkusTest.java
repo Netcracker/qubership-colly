@@ -96,7 +96,7 @@ class M2mQuarkusTest {
     void call_without_user_sends_service_account_token() {
         inventoryServiceRest.getClusterInfos();
 
-        assertEquals(List.of("Bearer " + K8S_TOKEN), received);
+        assertEquals(List.of("Bearer " + K8S_TOKEN), List.copyOf(received));
     }
 
     @Test
@@ -108,7 +108,7 @@ class M2mQuarkusTest {
         given().header("Authorization", "Bearer user-token")
                 .get("/colly/v2/operational-service/environments");
 
-        assertEquals(List.of("Bearer user-token"), received);
+        assertEquals(List.of("Bearer user-token"), List.copyOf(received));
 
         inventoryServiceRest.getClusterInfos();
         assertEquals("Bearer " + K8S_TOKEN, received.get(1), "a user's 401 must not disable the ServiceAccount token");
