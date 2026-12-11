@@ -15,9 +15,11 @@ import static jakarta.ws.rs.core.HttpHeaders.AUTHORIZATION;
 /**
  * Service-to-service (M2M) authentication of the envgene-inventory-service client.
  * <p>
- * A request that already carries a user token (set by {@link OidcClientHeadersFactory})
- * is left as is. Any other request gets the projected ServiceAccount token, or the
- * client credentials token in {@code legacy} mode, see {@link M2mTokenProvider}.
+ * A request that already carries a user token is left as is: the default client headers
+ * factory copies it from the incoming request ({@code propagateHeaders=Authorization} in
+ * {@code application.properties}) and runs before this filter. Any other request gets the
+ * projected ServiceAccount token, or the client credentials token in {@code legacy} mode,
+ * see {@link M2mTokenProvider}.
  * <p>
  * In {@code hybrid} mode a 401 answer to the ServiceAccount token switches the client
  * to client credentials: the failed call is not repeated, the next one (the scheduled

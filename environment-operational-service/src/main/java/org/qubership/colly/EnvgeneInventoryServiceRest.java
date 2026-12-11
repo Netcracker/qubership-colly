@@ -10,7 +10,7 @@ import org.qubership.colly.cloudpassport.ClusterInfo;
 import java.util.List;
 
 @RegisterRestClient(configKey = "envgene-inventory-service")
-@RegisterClientHeaders(OidcClientHeadersFactory.class)
+@RegisterClientHeaders
 @RegisterProvider(M2mAuthFilter.class)
 @Path("/colly/v2/inventory-service")
 public interface EnvgeneInventoryServiceRest {
