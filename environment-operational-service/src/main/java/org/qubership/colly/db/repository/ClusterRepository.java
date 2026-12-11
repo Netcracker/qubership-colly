@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.redis.datasource.RedisDataSource;
 import io.quarkus.redis.datasource.hash.HashCommands;
 import io.quarkus.redis.datasource.keys.KeyCommands;
-import io.quarkus.redis.datasource.value.ValueCommands;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.qubership.colly.db.data.Cluster;
@@ -17,7 +16,6 @@ import java.util.stream.Collectors;
 public class ClusterRepository {
 
     private static final String CLUSTER_KEY_PREFIX = "operations:cluster:";
-    private static final String CLUSTER_NAME_INDEX_PREFIX = "inventory:idx:clusters:by-name:";
     @Inject
     RedisDataSource redisDataSource;
     @Inject
@@ -31,35 +29,15 @@ public class ClusterRepository {
         return redisDataSource.key(String.class);
     }
 
-    private ValueCommands<String, String> valueCommands() {
-        return redisDataSource.value(String.class, String.class);
-    }
-
 
     public Cluster save(Cluster cluster) {
         try {
             String key = CLUSTER_KEY_PREFIX + cluster.getId();
             String json = objectMapper.writeValueAsString(cluster);
             hashCommands().hset(key, "data", json);
-
-            String nameIndexKey = CLUSTER_NAME_INDEX_PREFIX + cluster.getName();
-            valueCommands().set(nameIndexKey, cluster.getId());
             return cluster;
         } catch (JsonProcessingException e) {
             throw new RuntimeException("Failed to serialize cluster", e);
-        }
-    }
-
-    public Cluster findByName(String name) {
-        try {
-            String nameIndexKey = CLUSTER_NAME_INDEX_PREFIX + name;
-            String clusterId = valueCommands().get(nameIndexKey);
-            if (clusterId == null) {
-                return null;
-            }
-            return findById(clusterId);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to find cluster by name: " + name, e);
         }
     }
 

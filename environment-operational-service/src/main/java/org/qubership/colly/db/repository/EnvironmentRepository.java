@@ -41,6 +41,10 @@ public class EnvironmentRepository {
         }
     }
 
+    public void deleteById(String id) {
+        keyCommands().del(ENVIRONMENT_KEY_PREFIX + id);
+    }
+
     public Optional<Environment> findById(String id) {
         try {
             String key = ENVIRONMENT_KEY_PREFIX + id;
