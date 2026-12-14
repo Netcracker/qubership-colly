@@ -84,8 +84,7 @@ public class CollyStorage {
             Log.info("Task for sync resources from clusters has started");
             Date startTime = new Date();
             List<ClusterInfo> clusterInfos = envgeneInventoryServiceRest.getClusterInfos();
-            List<String> clusterNames = clusterInfos.stream().map(ClusterInfo::name).toList();
-            Log.info("Cloud passports loaded for clusters: " + clusterNames);
+            Log.infof("Cloud passports loaded for %d clusters", clusterInfos.size());
 
             List<CompletableFuture<Void>> futures = clusterInfos.stream()
                     .map(clusterInfo -> CompletableFuture.runAsync(
