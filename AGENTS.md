@@ -1,4 +1,4 @@
-# AGENTS.md — qubership-colly-v2
+# AGENTS.md — qubership-colly
 
 Qubership Colly: Kubernetes environment tracking across many clusters. Most work happens in
 `envgene-inventory-service` (Quarkus 3, Java 21). Unless the request names another module, assume this one.

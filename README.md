@@ -194,7 +194,7 @@ For complete documentation on project structure, field descriptions, and configu
 
 ### Project Structure
 ```
-qubership-colly-v2/
+qubership-colly/
 ├── envgene-inventory-service/   # Inventory management service
 ├── environment-operational-service/  # Operational data service
 ├── ui-service/                  # UI and BFF service
