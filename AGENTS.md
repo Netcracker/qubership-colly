@@ -26,6 +26,25 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
 
 - Tests use Quarkus Dev Services for Redis → **Docker must be running**. Write-path tests also need `yq` on `PATH`.
 
+```bash
+./mvnw clean install                                      # build all modules, run all tests, install the artifacts
+./mvnw test -pl ui-service                                # Java tests of ui-service only
+```
+
+- `.mvn/` is in `.gitignore`, so `./mvnw` fails in a fresh clone with `MavenWrapperMain` not found. Run the same
+  goals with an installed Maven (`mvn clean install`).
+- `environment-operational-service` tests also start a Keycloak Dev Service (`quay.io/keycloak/keycloak`), so Docker
+  must be able to pull from `quay.io`.
+- `GitServiceTest` makes commits with JGit, which reads `~/.gitconfig`. A global `commit.gpgsign=true` with
+  `gpg.format=ssh` fails all of its tests with `UnsupportedSigningFormatException`.
+- `ui-service` build: Quinoa runs `npm install` (when `node_modules` is missing) and `npm run build` in
+  `ui-service/src/main/webui` during the Maven build, and packages the result. Node.js and npm must be on `PATH`.
+- `ui-service` tests: Maven runs only the Java tests, with Quinoa disabled. The React test
+  (`src/main/webui/src/App.test.tsx`, run by `npm test`) is not part of the Maven build and does not pass now:
+  the suite fails to load with `ReferenceError: TextEncoder is not defined`.
+- Lint: CI runs `super-linter` (`.github/workflows/super-linter.yaml`, settings in `.github/super-linter.env`) and
+  `lychee` for links in `*.md` (`.github/workflows/link-checker.yaml`). The repository has no local lint command.
+
 ## Definition of done
 
 1. `./mvnw test` passes (compilation + all tests). Fix failures before finishing; if something can't pass, say so with the output.
@@ -46,6 +65,28 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
   Uncommitted files of the user are carried over untouched — don't stash, reset or commit them.
 - Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`). Commit only when asked.
 - Stage only the paths you changed, listed explicitly (`git add <path>…`). Never `git add -A` or `git add .`.
+
+## Where to change what
+
+| Task | Files |
+| --- | --- |
+| REST endpoint of the inventory service | `envgene-inventory-service/src/main/java/org/qubership/colly/InventoryServiceRest.java`, `docs/design/envgene-inventory-service-openapi.yaml`, the design doc of the feature in `docs/design/` |
+| Paramset rules | `envgene-inventory-service/src/main/java/org/qubership/colly/ParamsetService.java`, `CloudPassportLoaderTest`, `UpdateEnvironmentServiceTest`, fixtures in `envgene-inventory-service/src/test/resources/gitrepo_with_cloudpassports/`, `docs/design/paramset-architecture.md` |
+| SD and Applications API | `envgene-inventory-service/src/main/java/org/qubership/colly/CloudPassportLoader.java`, `docs/design/applications-api.md` |
+| Writes to Git | `envgene-inventory-service/src/main/java/org/qubership/colly/UpdateEnvironmentService.java`, `envgene-inventory-service/src/main/java/org/qubership/colly/GitService.java`, `docs/design/git-repository-handling.md` |
+| Sync | `envgene-inventory-service/src/main/java/org/qubership/colly/CollyStorage.java`, `docs/design/sync.md` |
+| UI | `ui-service/src/main/webui/` |
+| Helm chart | `charts/qubership-colly/` |
+| CI | `.github/workflows/` |
+| Terms | `docs/glossary.md` |
+
+## AI setup
+
+- `AGENTS.md` is the only instruction file for AI agents. `.claude/CLAUDE.md` imports it with `@../AGENTS.md` and
+  holds nothing else.
+- The repository has no external rule sets or skills.
+- To add a rule, put it in the section of this file it belongs to. A topic without a section gets a new `##` section
+  before `## envgene-inventory-service`; a rule for one module goes under that module's section.
 
 ---
 
