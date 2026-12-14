@@ -45,8 +45,7 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
   (`feature/…`, `fix/…`, `docs/…`, `refactor/…`). Never edit on `main`. Follow-ups to the same task stay on its branch.
   Uncommitted files of the user are carried over untouched — don't stash, reset or commit them.
 - Commit messages: Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`). Commit only when asked.
-- The repo root and `tmp/` contain many untracked personal scripts/notes (`*.sh`, `*.md`, `logs.log`) — leave them alone
-  and never stage them.
+- Stage only the paths you changed, listed explicitly (`git add <path>…`). Never `git add -A` or `git add .`.
 
 ---
 
