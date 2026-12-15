@@ -329,9 +329,13 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 
 In Kubernetes the authenticators are delivered as mounted files instead of `env` + `secretKeyRef`.
 Each key of a k8s Secret is mounted as a file whose **name is the configuration property** and whose
-content is the value. Both services read them through `org.qubership.colly.podsecrets.SecretFilesConfigSource` from the
-shared `pod-secrets-config-source` module, which is registered via `META-INF/services` and marked
-`@StaticInitSafe`, so OIDC, Redis and the Git client see the values already during static initialisation.
+content is the value. Both services expose `/etc/secrets/pod-secrets/app` and
+`/etc/secrets/pod-secrets/oidc` through `org.qubership.colly.PodSecretsConfigSource`, which is
+registered via `META-INF/services` and marked `@StaticInitSafe`, so OIDC, Redis and the Git client
+see the values during static initialisation. Reading a directory is provided by the SmallRye
+FileSystem config source (`smallrye-config-source-file-system`); a single trailing line break, which
+`kubectl create secret --from-file` adds to values produced by `echo`, is stripped and interior
+whitespace is preserved.
 
 | Mounted file                                                | Property                            | Service   |
 |-------------------------------------------------------------|-------------------------------------|-----------|
@@ -342,18 +346,9 @@ shared `pod-secrets-config-source` module, which is registered via `META-INF/ser
 | `/etc/secrets/pod-secrets/oidc/quarkus.oidc.client-id`      | `quarkus.oidc.client-id`            | both      |
 | `/etc/secrets/pod-secrets/oidc/quarkus.oidc.credentials.secret` | `quarkus.oidc.credentials.secret` | both   |
 
-The volume is mounted without `subPath`, so the kubelet keeps updating the files when the Secret changes.
-The directory is re-scanned every 60 s, and a rotated value is picked up without a pod restart
-(guide requirement #8). A single trailing line break, which `kubectl create secret --from-file` adds to
-values produced by `echo`, is stripped; interior whitespace is preserved.
-
-| Setting               | Description                                                              | Default                     |
-|-----------------------|--------------------------------------------------------------------------|-----------------------------|
-| `POD_SECRETS_DIR`     | Directory to scan. The system property `pod.secrets.dir` takes precedence | `/etc/secrets/pod-secrets`  |
-| `pod.secrets.ttl`     | ISO-8601 duration between re-scans (system property only)                | `PT60S`                     |
-| `pod.secrets.enabled` | Set `false` to disable the source (system property only)                 | `true`                      |
-
-Secret values are never logged: only directory and file names appear in the log (requirement #2).
+The volume is mounted without `subPath`, so the kubelet keeps updating the files when the Secret
+changes. The services read the files at startup; a pod restart applies a rotated value, which is
+the reliable update path for mounted Secrets (guide §3.2.3). Secret values are never logged.
 
 ## Git Token Configuration
 

@@ -40,9 +40,9 @@ spec:
               value: {{ .Values.colly.environmentOperationalService.redis.hosts }}
             # Authenticators are NOT environment variables (authenticator-handling
             # requirements, req #4: secret env vars are prohibited).
-            # They are mounted as files from the k8s Secrets below; the app's
-            # secret-files config source exposes each file as the config property
-            # that carries the file name (e.g. quarkus.redis.username).
+            # They are mounted as files from the k8s Secrets below; the service's
+            # PodSecretsConfigSource exposes each file as the config property that
+            # carries the file name (e.g. quarkus.redis.username).
             - name: QUARKUS_REST_CLIENT_ENVGENE_INVENTORY_SERVICE_URL
               value: "http://{{ .Values.colly.envgeneInventoryService.serviceName }}:8080"
             - name: COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_CRON_SCHEDULE
@@ -87,10 +87,10 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
           # File mounts instead of secretKeyRef env (authenticator-handling
-          # requirements, req #4). No `subPath` — so kubelet keeps propagating secret
-          # rotation to the files (req #8). Each file is named after the config
-          # property it provides; the app's secret-files config source maps file
-          # name -> property value.
+          # requirements, req #4). No `subPath`, so the kubelet updates the files
+          # when the Secret changes; the service reads them at startup, so a pod
+          # restart applies a rotated value. Each file is named after the config
+          # property it provides and maps file name -> property value.
           volumeMounts:
             - name: app-secret
               mountPath: /etc/secrets/pod-secrets/app
