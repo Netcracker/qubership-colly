@@ -40,8 +40,8 @@ spec:
               value: {{ .Values.colly.environmentOperationalService.redis.hosts }}
             # Authenticators are NOT environment variables (authenticator-handling
             # requirements, req #4: secret env vars are prohibited).
-            # They are mounted as files from the k8s Secrets below; the service's
-            # PodSecretsConfigSource exposes each file as the config property that
+            # They are mounted as files from the k8s Secrets below; the SmallRye
+            # file-system config source exposes each file as the config property that
             # carries the file name (e.g. quarkus.redis.username).
             - name: QUARKUS_REST_CLIENT_ENVGENE_INVENTORY_SERVICE_URL
               value: "http://{{ .Values.colly.envgeneInventoryService.serviceName }}:8080"

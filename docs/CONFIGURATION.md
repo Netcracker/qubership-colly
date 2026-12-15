@@ -292,7 +292,7 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 | `COLLY_EIS_GIT_DEFAULT_REGION`     | Region assumed for instance and dcl repositories without `region`                                                                                                                                             | `cn`                              |
 | `COLLY_EIS_CRON_SCHEDULE`          | Synchronization schedule for inventory data                                                                                                                                                                   | `0 * * * * ?`                     |
 | `QUARKUS_OIDC_AUTH_SERVER_URL`     | OIDC provider URL (e.g., Keycloak realm URL)                                                                                                                                                                  | -                                 |
-| `QUARKUS_OIDC_CLIENT_ID`           | OIDC client ID                                                                                                                                                                                                | `colly-envgene-inventory-service` |
+| `QUARKUS_OIDC_CLIENT_ID`           | OIDC client ID                                                                                                                                                                                                | `colly-envgene-inventory-service` (dev/test) |
 | `QUARKUS_OIDC_CREDENTIALS_SECRET`  | OIDC client secret                                                                                                                                                                                            | -                                 |
 | `QUARKUS_REDIS_HOSTS`              | Redis connection URL                                                                                                                                                                                          | `redis://localhost:6379`          |
 
@@ -308,7 +308,7 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 | `COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_CONFIG_MAP_VERSIONS_DATA_FIELD_NAME`      | Data field name in config map with installed component info  | `solution-descriptors-summary`          |
 | `QUARKUS_REST_CLIENT_ENVGENE_INVENTORY_SERVICE_URL`                              | Inventory service URL                                        | `http://localhost:8081`                 |
 | `QUARKUS_OIDC_AUTH_SERVER_URL`                                                   | OIDC provider URL (e.g., Keycloak realm URL)                 | -                                       |
-| `QUARKUS_OIDC_CLIENT_ID`                                                         | OIDC client ID                                               | `colly-environment-operational-service` |
+| `QUARKUS_OIDC_CLIENT_ID`                                                         | OIDC client ID                                               | `colly-environment-operational-service` (dev/test) |
 | `QUARKUS_OIDC_CREDENTIALS_SECRET`                                                | OIDC client secret                                           | -                                       |
 | `COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_SD_<TYPE>_PATTERN`                        | Regex pattern for classifying deployment items by type       | See [SD Patterns](#sd-patterns)         |
 | `QUARKUS_OIDC_CLIENT_SERVICE_CLIENT_GRANT_TYPE`                                  | Grant type for service-to-service calls                      | `client`                                |
@@ -329,13 +329,14 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 
 In Kubernetes the authenticators are delivered as mounted files instead of `env` + `secretKeyRef`.
 Each key of a k8s Secret is mounted as a file whose **name is the configuration property** and whose
-content is the value. Both services expose `/etc/secrets/pod-secrets/app` and
-`/etc/secrets/pod-secrets/oidc` through `org.qubership.colly.PodSecretsConfigSource`, which is
-registered via `META-INF/services` and marked `@StaticInitSafe`, so OIDC, Redis and the Git client
-see the values during static initialisation. Reading a directory is provided by the SmallRye
-FileSystem config source (`smallrye-config-source-file-system`); a single trailing line break, which
-`kubectl create secret --from-file` adds to values produced by `echo`, is stripped and interior
-whitespace is preserved.
+content is the value. Both services load `/etc/secrets/pod-secrets/app` and
+`/etc/secrets/pod-secrets/oidc` with the built-in SmallRye file-system config source
+(`smallrye-config-source-file-system`), enabled by
+`smallrye.config.source.file.locations` in `application.properties`. Only direct files in each
+directory are read (the kubelet `..data` and `..<timestamp>` entries are skipped), the file name is
+the property name, and a trailing line break is ignored. The production profile defines no default
+values for these keys, so the mounted files provide them; environment and system properties still
+have higher priority.
 
 | Mounted file                                                | Property                            | Service   |
 |-------------------------------------------------------------|-------------------------------------|-----------|
