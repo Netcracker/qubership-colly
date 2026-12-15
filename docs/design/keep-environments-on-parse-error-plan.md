@@ -133,7 +133,7 @@ Existing tests need no changes.
   the operational id mismatch.
 - `ui-override.md`, section Cache: which paramset files are skipped.
 - `ui-override-versioning.md`: a sync that reads a half-written file can delete the environment.
-- `paramset-architecture.md`, `environment_properties_mapping.md`, `CONFIGURATION.md` (troubleshooting),
+- `paramset-architecture.md`, `environment-properties-mapping.md`, `CONFIGURATION.md` (troubleshooting),
   `AGENTS.md`: check against the code, update where needed.
 - OpenAPI: check the description of 204 of `/manual-sync`. Status codes do not change.
 

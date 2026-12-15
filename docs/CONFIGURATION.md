@@ -2,7 +2,7 @@
 
 ## Helm Charts Overview
 
-The Qubership Colly Helm chart provides a complete deployment solution for Kubernetes environments with support for OIDC authentication, PostgreSQL database integration.
+The Qubership Colly Helm chart provides a complete deployment solution for Kubernetes environments with support for OIDC authentication and Redis storage.
 
 ## Configuration Parameters
 
