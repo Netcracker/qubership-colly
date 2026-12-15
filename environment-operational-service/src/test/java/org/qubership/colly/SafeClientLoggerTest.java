@@ -33,7 +33,7 @@ class SafeClientLoggerTest {
         assertFalse(logged.contains("\"p\""));
         assertFalse(logged.contains("\"s\""));
         assertTrue(logged.contains("\"token\":\"***\""));
-        assertTrue(logged.contains("\"dbPassword\" : \"***\""));
+        assertTrue(logged.contains("\"dbPassword\":\"***\""));
         assertTrue(logged.contains("\"name\":\"cluster-1\""));
         assertTrue(logged.contains("\"cloudApiHost\":\"https://api\""));
     }
@@ -42,7 +42,20 @@ class SafeClientLoggerTest {
     void body_is_cut_to_the_body_limit() {
         logger.setBodySize(5);
 
-        assertEquals(", Body:\n01234...", logger.body(Buffer.buffer("0123456789")));
+        assertEquals(", Body:\n[1,2,...", logger.body(Buffer.buffer("[1, 2, 3, 4]")));
+    }
+
+    @Test
+    void nested_secrets_are_masked_whatever_their_type() {
+        logger.setBodySize(10_000);
+
+        assertEquals(", Body:\n{\"a\":[{\"tokens\":\"***\",\"b\":{\"secret\":\"***\"}}]}",
+                logger.body(Buffer.buffer("{\"a\":[{\"tokens\":[\"t1\"],\"b\":{\"secret\":42}}]}")));
+    }
+
+    @Test
+    void body_that_is_not_json_is_not_logged() {
+        assertEquals(", Body omitted (not JSON)", logger.body(Buffer.buffer("token=abc")));
     }
 
     @Test
