@@ -192,7 +192,9 @@ helm uninstall qubership-colly
     - Verify repository URL and credentials
     - Check network egress policies
     - Ensure proper authentication tokens
-   - For project repository: check `COLLY_EIS_PROJECT_REPO_GIT_TOKEN` is set correctly
+   - For project repository: check that the project token is configured - the mounted file
+     `/etc/secrets/pod-secrets/app/colly.eis.project.repo.git.token` in Kubernetes, or
+     `COLLY_EIS_PROJECT_REPO_GIT_TOKEN` for local runs
    - For instance repositories: check that either an explicit `token` is set in `parameters.yaml` or
      `COLLY_EIS_GIT_TOKENS_<REGION>` is configured for the repository's region, or for the default region
      if it has none (see [Git Token Configuration](#git-token-configuration))
@@ -272,6 +274,12 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 
 ### Environment Variables
 
+> **Kubernetes deployments do not pass authenticators as environment variables.**
+> Per the authenticator-handling security requirements (requirement #4), every secret listed below is
+> mounted into the pod as a file under `/etc/secrets/pod-secrets/`
+> (see [Mounted Secret Files](#mounted-secret-files)). The variables are kept for local
+> runs and `docker-compose`, and their names are still the configuration property names.
+
 #### Inventory Service
 
 | Variable                           | Description                                                                                                                                                                                                   | Default                           |
@@ -284,7 +292,7 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 | `COLLY_EIS_GIT_DEFAULT_REGION`     | Region assumed for instance and dcl repositories without `region`                                                                                                                                             | `cn`                              |
 | `COLLY_EIS_CRON_SCHEDULE`          | Synchronization schedule for inventory data                                                                                                                                                                   | `0 * * * * ?`                     |
 | `QUARKUS_OIDC_AUTH_SERVER_URL`     | OIDC provider URL (e.g., Keycloak realm URL)                                                                                                                                                                  | -                                 |
-| `QUARKUS_OIDC_CLIENT_ID`           | OIDC client ID                                                                                                                                                                                                | `colly-envgene-inventory-service` |
+| `QUARKUS_OIDC_CLIENT_ID`           | OIDC client ID                                                                                                                                                                                                | `colly-envgene-inventory-service` (dev/test) |
 | `QUARKUS_OIDC_CREDENTIALS_SECRET`  | OIDC client secret                                                                                                                                                                                            | -                                 |
 | `QUARKUS_REDIS_HOSTS`              | Redis connection URL                                                                                                                                                                                          | `redis://localhost:6379`          |
 
@@ -300,7 +308,7 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 | `COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_CONFIG_MAP_VERSIONS_DATA_FIELD_NAME`      | Data field name in config map with installed component info  | `solution-descriptors-summary`          |
 | `QUARKUS_REST_CLIENT_ENVGENE_INVENTORY_SERVICE_URL`                              | Inventory service URL                                        | `http://localhost:8081`                 |
 | `QUARKUS_OIDC_AUTH_SERVER_URL`                                                   | OIDC provider URL (e.g., Keycloak realm URL)                 | -                                       |
-| `QUARKUS_OIDC_CLIENT_ID`                                                         | OIDC client ID                                               | `colly-environment-operational-service` |
+| `QUARKUS_OIDC_CLIENT_ID`                                                         | OIDC client ID                                               | `colly-environment-operational-service` (dev/test) |
 | `QUARKUS_OIDC_CREDENTIALS_SECRET`                                                | OIDC client secret                                           | -                                       |
 | `COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_SD_<TYPE>_PATTERN`                        | Regex pattern for classifying deployment items by type       | See [SD Patterns](#sd-patterns)         |
 | `QUARKUS_OIDC_CLIENT_SERVICE_CLIENT_GRANT_TYPE`                                  | Grant type for service-to-service calls                      | `client`                                |
@@ -317,6 +325,32 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 | `QUARKUS_OIDC_CLIENT_ID`                        | OIDC client ID                           | `ui-service`                   |
 | `QUARKUS_OIDC_CREDENTIALS_SECRET`               | OIDC client secret                       | -                              |
 
+### Mounted Secret Files
+
+In Kubernetes the authenticators are delivered as mounted files instead of `env` + `secretKeyRef`.
+Each key of a k8s Secret is mounted as a file whose **name is the configuration property** and whose
+content is the value. Both services load `/etc/secrets/pod-secrets/app` and
+`/etc/secrets/pod-secrets/oidc` with the built-in SmallRye file-system config source
+(`smallrye-config-source-file-system`), enabled by
+`smallrye.config.source.file.locations` in `application.properties`. Only direct files in each
+directory are read (the kubelet `..data` and `..<timestamp>` entries are skipped), the file name is
+the property name, and a trailing line break is ignored. The production profile defines no default
+values for these keys, so the mounted files provide them; environment and system properties still
+have higher priority.
+
+| Mounted file                                                | Property                            | Service   |
+|-------------------------------------------------------------|-------------------------------------|-----------|
+| `/etc/secrets/pod-secrets/app/quarkus.redis.username`       | `quarkus.redis.username`            | both      |
+| `/etc/secrets/pod-secrets/app/quarkus.redis.password`       | `quarkus.redis.password`            | both      |
+| `/etc/secrets/pod-secrets/app/colly.eis.project.repo.git.token` | `colly.eis.project.repo.git.token` | inventory |
+| `/etc/secrets/pod-secrets/app/colly.eis.git.tokens.<region>` | `colly.eis.git.tokens.<region>`     | inventory |
+| `/etc/secrets/pod-secrets/oidc/quarkus.oidc.client-id`      | `quarkus.oidc.client-id`            | both      |
+| `/etc/secrets/pod-secrets/oidc/quarkus.oidc.credentials.secret` | `quarkus.oidc.credentials.secret` | both   |
+
+The volume is mounted without `subPath`, so the kubelet keeps updating the files when the Secret
+changes. The services read the files at startup; a pod restart applies a rotated value, which is
+the reliable update path for mounted Secrets (guide §3.2.3). Secret values are never logged.
+
 ## Git Token Configuration
 
 Inventory service uses two types of Git tokens:
@@ -326,11 +360,12 @@ Inventory service uses two types of Git tokens:
 Used exclusively to clone the **project Git repository** (the repo containing `parameters.yaml` files that define
 projects and their instance repositories).
 
-| Configuration        | Value                                               |
-|----------------------|-----------------------------------------------------|
-| Helm parameter       | `colly.envgeneInventoryService.projectRepoGitToken` |
-| Environment variable | `COLLY_EIS_PROJECT_REPO_GIT_TOKEN`                  |
-| Application property | `colly.eis.project.repo.git.token`                  |
+| Configuration                      | Value                                               |
+|------------------------------------|-----------------------------------------------------|
+| Helm parameter                     | `colly.envgeneInventoryService.projectRepoGitToken` |
+| Environment variable (local runs)  | `COLLY_EIS_PROJECT_REPO_GIT_TOKEN`                  |
+| Mounted file (Kubernetes)          | `/etc/secrets/pod-secrets/app/colly.eis.project.repo.git.token` |
+| Application property               | `colly.eis.project.repo.git.token`                  |
 
 ### Per-Region Instance Repository Tokens
 
@@ -362,6 +397,11 @@ colly:
 COLLY_EIS_GIT_TOKENS_CN=ghp_token_for_cn_region
 COLLY_EIS_GIT_TOKENS_MB=ghp_token_for_mb_region
 ```
+
+**Mounted secret files (Kubernetes):** the same regions are provided as files named after the property,
+`/etc/secrets/pod-secrets/app/colly.eis.git.tokens.cn` and
+`/etc/secrets/pod-secrets/app/colly.eis.git.tokens.mb`. The Helm chart creates those files from the
+`gitTokens` list; environment variables with the tokens are not used in Kubernetes (requirement #4).
 
 **Example `parameters.yaml` showing all cases:**
 

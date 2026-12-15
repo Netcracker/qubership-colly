@@ -104,6 +104,7 @@ jobs:
           if [ "${{ matrix.component }}" = "envgene-inventory-service" ]; then
             extra_args+=(-v "$RUNNER_TEMP/git:/git:ro")
             extra_args+=(-e COLLY_EIS_PROJECT_REPO_URL=file:///git/project.git)
+            extra_args+=(-e COLLY_EIS_PROJECT_REPO_GIT_TOKEN=unused)
           fi
           docker run -d --name smoke \
             --add-host host.docker.internal:host-gateway \
