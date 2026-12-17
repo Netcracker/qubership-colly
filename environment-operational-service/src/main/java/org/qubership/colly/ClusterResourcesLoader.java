@@ -44,7 +44,7 @@ public class ClusterResourcesLoader {
     @ConfigProperty(name = "colly.environment-operational-service.config-map.versions.name")
     String versionsConfigMapName;
 
-    @ConfigProperty(name = "colly.environment-operational-service.config-map.versions.enabled", defaultValue = "true")
+    @ConfigProperty(name = "colly.environment-operational-service.config-map.versions.enabled")
     boolean versionsConfigMapEnabled;
 
     @ConfigProperty(name = "colly.environment-operational-service.cluster-resource-loader.connect-timeout-ms", defaultValue = "10000")

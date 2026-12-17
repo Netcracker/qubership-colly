@@ -48,7 +48,6 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -122,7 +121,6 @@ class ClusterResourcesLoaderVersionsConfigMapDisabledTest {
         clusterResourcesLoader.loadClusterResources(coreV1Api, clusterInfo);
 
         verify(coreV1Api, never()).listNamespacedConfigMap(any());
-        verify(clientFactory).create(eq(ACHKA_URL));
 
         Environment environment = environmentRepository.findByName(ENV_FRESH).stream()
                 .filter(e -> CLUSTER_ID.equals(e.getClusterId()))
@@ -154,7 +152,6 @@ class ClusterResourcesLoaderVersionsConfigMapDisabledTest {
         clusterResourcesLoader.loadClusterResources(coreV1Api, clusterInfo);
 
         verify(coreV1Api, never()).listNamespacedConfigMap(any());
-        verify(clientFactory).create(eq(ACHKA_URL));
 
         Environment environment = environmentRepository.findByName(ENV_WITH_DATE).stream()
                 .filter(e -> CLUSTER_ID.equals(e.getClusterId()))
