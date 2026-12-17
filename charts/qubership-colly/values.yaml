@@ -31,6 +31,7 @@ colly:
     image: ghcr.io/netcracker/environment-operational-service:latest
     serviceName: environment-operational-service
     cronSchedule: 0 0/1 * * * ?
+    configMapVersionsEnabled: true
     idp:
       url:
       clientId: environment-operational-service

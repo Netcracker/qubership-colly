@@ -52,6 +52,8 @@ spec:
               value: "http://{{ .Values.colly.envgeneInventoryService.serviceName }}:8080"
             - name: COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_CRON_SCHEDULE
               value: {{ .Values.colly.environmentOperationalService.cronSchedule }}
+            - name: COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_CONFIG_MAP_VERSIONS_ENABLED
+              value: {{ $versionsConfigMapEnabled := printf "%v" (index .Values.colly.environmentOperationalService "configMapVersionsEnabled") }}{{ if or (eq $versionsConfigMapEnabled "<nil>") (eq $versionsConfigMapEnabled "") }}"true"{{ else }}"{{ $versionsConfigMapEnabled }}"{{ end }}
             - name: QUARKUS_OIDC_AUTH_SERVER_URL
               value: {{ .Values.colly.environmentOperationalService.idp.url }}
             - name: QUARKUS_OIDC_CLIENT_ID
