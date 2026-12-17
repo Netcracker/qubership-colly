@@ -109,7 +109,7 @@ class ClusterResourcesLoaderVersionsConfigMapDisabledTest {
     }
 
     @Test
-    void versions_config_map_is_not_loaded_and_environment_is_saved_when_disabled() throws ApiException {
+    void versions_config_map_is_not_loaded_and_environment_is_saved_when_disabled() {
         AchKubernetesAgentClient.AchkaResponse achkaResponse = new AchKubernetesAgentClient.AchkaResponse(Map.of(
                 "session:1", List.of(new ApplicationsVersion("sd-product:1", "SUCCESS", "1000000", "t1"))
         ));
@@ -138,7 +138,7 @@ class ClusterResourcesLoaderVersionsConfigMapDisabledTest {
     }
 
     @Test
-    void existing_clean_installation_date_is_preserved_when_versions_config_map_is_disabled() throws ApiException {
+    void existing_clean_installation_date_is_preserved_when_versions_config_map_is_disabled() {
         mockAchkaClient(new AchKubernetesAgentClient.AchkaResponse(Map.of()));
 
         ClusterInfo clusterInfo = buildClusterInfo(Map.of(
