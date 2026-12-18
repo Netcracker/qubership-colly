@@ -33,13 +33,6 @@ public class Environment {
         return namespaceIds != null ? Collections.unmodifiableList(namespaceIds) : Collections.emptyList();
     }
 
-    public void addNamespaceId(String namespaceId) {
-        if (this.namespaceIds == null) {
-            this.namespaceIds = new ArrayList<>();
-        }
-        this.namespaceIds.add(namespaceId);
-    }
-
     public List<DeploymentOperation> getDeploymentOperations() {
         return deploymentOperations != null ? Collections.unmodifiableList(deploymentOperations) : Collections.emptyList();
     }

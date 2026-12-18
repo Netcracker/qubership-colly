@@ -44,6 +44,10 @@ public class NamespaceRepository {
         }
     }
 
+    public void deleteByUid(String uid) {
+        keyCommands().del(NAMESPACE_KEY_PREFIX + uid);
+    }
+
     public Optional<Namespace> findByUid(String uid) {
         try {
             String key = NAMESPACE_KEY_PREFIX + uid;

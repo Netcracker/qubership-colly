@@ -377,6 +377,127 @@ class ClusterResourcesLoaderTest {
     }
 
     @Test
+    void environment_recreated_in_inventory_with_new_id_is_stored_under_the_new_id() throws ApiException {
+        mockNamespaceLoading(CLUSTER_NAME, List.of(NAMESPACE_NAME));
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv(CLUSTER_ID, CLUSTER_NAME,
+                new CloudPassportEnvironment("env-old-id", ENV_1, "", List.of(new CloudPassportNamespace("ns-old-id", NAMESPACE_NAME)))));
+
+        AchKubernetesAgentClient achkaClient = mockAchkaRestClient(clientFactory, new AchKubernetesAgentClient.AchkaResponse(Map.of(
+                "session:1", List.of(new ApplicationsVersion("sd-product:1", "SUCCESS", "1000000", "t1")))));
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv(CLUSTER_ID, CLUSTER_NAME,
+                new CloudPassportEnvironment("env-new-id", ENV_1, "", List.of(new CloudPassportNamespace("ns-new-id", NAMESPACE_NAME)))));
+
+        assertThat(environmentRepository.findById("env-old-id").isPresent(), is(false));
+        Environment environment = environmentRepository.findById("env-new-id").orElseThrow();
+        assertThat(environment.getName(), equalTo(ENV_1));
+        assertThat(environment.getClusterId(), equalTo(CLUSTER_ID));
+        assertThat(environment.getNamespaceIds(), contains("ns-new-id"));
+        assertThat(environment.getDeploymentOperations(), hasSize(1));
+        org.mockito.Mockito.verify(achkaClient).versions(eq(List.of(NAMESPACE_NAME)), anyString());
+
+        assertThat(namespaceRepository.findByUid("ns-old-id").isPresent(), is(false));
+        assertThat(namespaceRepository.findByUid("ns-new-id").orElseThrow(), allOf(
+                hasProperty("name", equalTo(NAMESPACE_NAME)),
+                hasProperty("environmentId", equalTo("env-new-id")),
+                hasProperty("clusterId", equalTo(CLUSTER_ID)),
+                hasProperty("existsInK8s", equalTo(true))));
+        assertThat(clusterRepository.findById(CLUSTER_ID).getEnvironmentIds(), contains("env-new-id"));
+    }
+
+    @Test
+    void environment_recreated_in_inventory_keeps_its_data_when_cluster_cannot_be_read() throws ApiException {
+        mockNamespaceLoading(CLUSTER_NAME, List.of(NAMESPACE_NAME));
+        V1ConfigMap configMap = new V1ConfigMap()
+                .metadata(new V1ObjectMeta().name("versions").uid("configmap-uid").creationTimestamp(DATE_2024))
+                .data(Map.of("solution-descriptors-summary", "MyVersion 1.0.0"));
+        mockConfigMaps(List.of(configMap), NAMESPACE_NAME);
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv(CLUSTER_ID, CLUSTER_NAME,
+                new CloudPassportEnvironment("env-old-id", ENV_1, "", List.of(new CloudPassportNamespace("ns-old-id", NAMESPACE_NAME)))));
+
+        CoreV1Api.APIlistNamespaceRequest nsRequest = mock(CoreV1Api.APIlistNamespaceRequest.class);
+        when(coreV1Api.listNamespace()).thenReturn(nsRequest);
+        when(nsRequest.execute()).thenThrow(new ApiException());
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv(CLUSTER_ID, CLUSTER_NAME,
+                new CloudPassportEnvironment("env-new-id", ENV_1, "", List.of(new CloudPassportNamespace("ns-new-id", NAMESPACE_NAME)))));
+
+        assertThat(environmentRepository.findById("env-new-id").orElseThrow().getCleanInstallationDate(), equalTo(DATE_2024.toInstant()));
+        assertThat(namespaceRepository.findByUid("ns-new-id").orElseThrow().getExistsInK8s(), is(true));
+    }
+
+    @Test
+    void cluster_recreated_in_inventory_with_new_id_is_stored_under_the_new_id() throws ApiException {
+        mockNamespaceLoading(CLUSTER_NAME, List.of(NAMESPACE_NAME));
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv("cluster-old-id", CLUSTER_NAME,
+                new CloudPassportEnvironment("env-old-id", ENV_1, "", List.of(new CloudPassportNamespace("ns-old-id", NAMESPACE_NAME)))));
+
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv("cluster-new-id", CLUSTER_NAME,
+                new CloudPassportEnvironment("env-new-id", ENV_1, "", List.of(new CloudPassportNamespace("ns-new-id", NAMESPACE_NAME)))));
+
+        assertThat(clusterRepository.findById("cluster-new-id"), allOf(
+                hasProperty("name", equalTo(CLUSTER_NAME)),
+                hasProperty("environmentIds", contains("env-new-id"))));
+        assertThat(environmentRepository.findById("env-new-id").orElseThrow(), allOf(
+                hasProperty("clusterId", equalTo("cluster-new-id")),
+                hasProperty("namespaceIds", contains("ns-new-id"))));
+        assertThat(namespaceRepository.findByUid("ns-new-id").orElseThrow(), allOf(
+                hasProperty("clusterId", equalTo("cluster-new-id")),
+                hasProperty("environmentId", equalTo("env-new-id"))));
+    }
+
+    @Test
+    void clusters_with_the_same_name_from_different_projects_are_kept_apart() throws ApiException {
+        mockNamespaceLoading(CLUSTER_NAME, List.of(NAMESPACE_NAME, NAMESPACE_NAME_2));
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv("cluster-a", CLUSTER_NAME,
+                new CloudPassportEnvironment("env-a", ENV_1, "", List.of(new CloudPassportNamespace("ns-a", NAMESPACE_NAME)))));
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv("cluster-b", CLUSTER_NAME,
+                new CloudPassportEnvironment("env-b", ENV_1, "", List.of(new CloudPassportNamespace("ns-b", NAMESPACE_NAME_2)))));
+
+        assertThat(clusterRepository.findById("cluster-a").getEnvironmentIds(), contains("env-a"));
+        assertThat(clusterRepository.findById("cluster-b").getEnvironmentIds(), contains("env-b"));
+        assertThat(environmentRepository.findById("env-a").orElseThrow().getClusterId(), equalTo("cluster-a"));
+        assertThat(environmentRepository.findById("env-b").orElseThrow().getClusterId(), equalTo("cluster-b"));
+    }
+
+    @Test
+    void sync_does_not_write_the_cluster_name_index_of_inventory_service() throws ApiException {
+        mockNamespaceLoading(CLUSTER_NAME, List.of(NAMESPACE_NAME));
+
+        clusterResourcesLoader.loadClusterResources(coreV1Api, CLOUD_PASSPORT);
+
+        assertThat(redisDataSource.key(String.class).keys("inventory:*"), empty());
+    }
+
+    @Test
+    void namespace_with_the_same_name_in_two_environments_is_stored_for_each_of_them() throws ApiException {
+        mockNamespaceLoading(CLUSTER_NAME, List.of(NAMESPACE_NAME));
+        ClusterInfo clusterInfo = new ClusterInfo(CLUSTER_ID, CLUSTER_NAME, "42", "https://api.example.com", "example.com",
+                Set.of(new CloudPassportEnvironment("env-a", "env-a", "", List.of(new CloudPassportNamespace("ns-a", NAMESPACE_NAME))),
+                        new CloudPassportEnvironment("env-b", "env-b", "", List.of(new CloudPassportNamespace("ns-b", NAMESPACE_NAME)))),
+                null, "https://achka.cloud.example.com");
+
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterInfo);
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterInfo);
+
+        assertThat(environmentRepository.findById("env-a").orElseThrow().getNamespaceIds(), contains("ns-a"));
+        assertThat(environmentRepository.findById("env-b").orElseThrow().getNamespaceIds(), contains("ns-b"));
+        assertThat(namespaceRepository.findByUid("ns-a").orElseThrow().getEnvironmentId(), equalTo("env-a"));
+        assertThat(namespaceRepository.findByUid("ns-b").orElseThrow().getEnvironmentId(), equalTo("env-b"));
+    }
+
+    @Test
+    void namespace_removed_from_inventory_is_removed_from_environment() throws ApiException {
+        mockNamespaceLoading(CLUSTER_NAME, List.of(NAMESPACE_NAME, NAMESPACE_NAME_2));
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv(CLUSTER_ID, CLUSTER_NAME,
+                new CloudPassportEnvironment(ENV_1, ENV_1, "", List.of(new CloudPassportNamespace("ns-1", NAMESPACE_NAME),
+                        new CloudPassportNamespace("ns-2", NAMESPACE_NAME_2)))));
+
+        clusterResourcesLoader.loadClusterResources(coreV1Api, clusterWithEnv(CLUSTER_ID, CLUSTER_NAME,
+                new CloudPassportEnvironment(ENV_1, ENV_1, "", List.of(new CloudPassportNamespace("ns-1", NAMESPACE_NAME)))));
+
+        assertThat(environmentRepository.findById(ENV_1).orElseThrow().getNamespaceIds(), contains("ns-1"));
+    }
+
+    @Test
     void testHelloEndpoint() {
         Assertions.assertNotNull(wiremock);
         wiremock.register(WireMock.get(WireMock.urlMatching("/api/v1/query?query=*"))
@@ -385,6 +506,11 @@ class ClusterResourcesLoaderTest {
                         .withHeader("Content-Type", "application/json")
                         .withBodyFile("test.json")));
 
+    }
+
+    private static ClusterInfo clusterWithEnv(String clusterId, String clusterName, CloudPassportEnvironment environment) {
+        return new ClusterInfo(clusterId, clusterName, "42", "https://api.example.com", "example.com",
+                Set.of(environment), null, "https://achka.cloud.example.com");
     }
 
     private void mockConfigMaps(List<V1ConfigMap> configMap1, String targetNamespace) throws ApiException {

@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -84,7 +85,9 @@ public class ClusterResourcesLoader {
     //package-private for testing purposes
     void loadClusterResources(CoreV1Api coreV1Api, ClusterInfo clusterInfo) {
         Log.info("Start Loading cluster resources for: " + clusterInfo.name());
-        Cluster cluster = clusterRepository.findByName(clusterInfo.name());
+        // Ids come from the inventory service, the UI joins both services by them. Cluster names are not unique:
+        // the same cluster can be in several projects.
+        Cluster cluster = clusterRepository.findById(clusterInfo.id());
         if (cluster == null) {
             cluster = Cluster.builder().id(clusterInfo.id()).name(clusterInfo.name()).build();
             Log.info("Cluster " + clusterInfo.name() + " not found in db. Creating new one.");
@@ -123,11 +126,15 @@ public class ClusterResourcesLoader {
 
         List<Environment> envs = new ArrayList<>();
         Log.info("Namespaces are loaded for " + cluster.getName() + ". Count is " + k8sNamespaces.size() + ". Environments count = " + clusterInfo.environments().size());
+        Set<String> inventoryEnvironmentIds = clusterInfo.environments().stream()
+                .map(CloudPassportEnvironment::id)
+                .collect(Collectors.toSet());
+        Set<String> inventoryNamespaceIds = clusterInfo.environments().stream()
+                .flatMap(env -> env.namespaces().stream())
+                .map(CloudPassportNamespace::id)
+                .collect(Collectors.toSet());
         for (CloudPassportEnvironment cloudPassportEnvironment : clusterInfo.environments()) {
-            List<Environment> envList = environmentRepository.findByName(cloudPassportEnvironment.name());
-            Environment environment = envList.stream()
-                    .filter(env -> cluster.getId().equals(env.getClusterId()))
-                    .findFirst().orElse(null);
+            Environment environment = findEnvironment(cloudPassportEnvironment, cluster, inventoryEnvironmentIds);
             Log.info("Start working with env = " + cloudPassportEnvironment.name() + " Cluster=" + cluster.getName() + ". Env exists in db? " + (environment != null));
             if (environment == null) {
                 environment = new Environment(cloudPassportEnvironment.id(), cloudPassportEnvironment.name());
@@ -137,17 +144,18 @@ public class ClusterResourcesLoader {
             } else {
                 Log.info("environment " + environment.getName() + " exists");
             }
+            environment.setNamespaceIds(cloudPassportEnvironment.namespaces().stream()
+                    .map(CloudPassportNamespace::id)
+                    .collect(Collectors.toCollection(ArrayList::new)));
             for (CloudPassportNamespace cloudPassportNamespace : cloudPassportEnvironment.namespaces()) {
                 Log.info("Start working with namespace = " + cloudPassportNamespace.name());
                 V1Namespace v1Namespace = k8sNamespaces.get(cloudPassportNamespace.name());
-                List<Namespace> namespaces = namespaceRepository.findByClusterId(cluster.getId());
-                Namespace namespace = namespaces.stream()
-                        .filter(ns -> cloudPassportNamespace.name().equals(ns.getName()))
-                        .findFirst().orElse(null);
+                Namespace namespace = findNamespace(cloudPassportNamespace, cluster, inventoryNamespaceIds);
 
                 if (namespace == null) {
-                    namespace = createNamespace(cloudPassportNamespace, cluster, environment);
+                    namespace = createNamespace(cloudPassportNamespace, cluster);
                 }
+                namespace.setEnvironmentId(environment.getId());
                 if (namespaceListLoaded) {
                     namespace.setExistsInK8s(v1Namespace != null);
                 }
@@ -173,13 +181,9 @@ public class ClusterResourcesLoader {
 
                 Log.info("Namespace " + namespace.getName() + " was loaded successfully.");
             }
-            // Get namespace names from environment's namespace IDs
-            List<String> namespaceNames = new ArrayList<>();
-            if (environment.getNamespaceIds() != null) {
-                for (String nsId : environment.getNamespaceIds()) {
-                    namespaceRepository.findByUid(nsId).ifPresent(ns -> namespaceNames.add(ns.getName()));
-                }
-            }
+            List<String> namespaceNames = cloudPassportEnvironment.namespaces().stream()
+                    .map(CloudPassportNamespace::name)
+                    .toList();
             environment.setMonitoringData(monitoringService.loadMonitoringData(clusterInfo.monitoringUrl(), environment.getName(), cluster.getName(), namespaceNames));
             environment.setDeploymentOperations(achKubernetesAgentService.getDeploymentOperations(clusterInfo.achkaUrl(), namespaceNames));
             environmentRepository.save(environment);
@@ -190,14 +194,62 @@ public class ClusterResourcesLoader {
         return envs;
     }
 
-    private Namespace createNamespace(CloudPassportNamespace cloudPassportNamespace, Cluster cluster, Environment environment) {
-        Namespace namespace;
-        namespace = new Namespace();
+    /**
+     * Finds the environment by the id from the inventory service. The inventory service gives a new id to an
+     * environment that was deleted and came back, so a record with the same name in this cluster is moved to that
+     * id, with its data. A record whose id the inventory service still uses is never moved.
+     */
+    private Environment findEnvironment(CloudPassportEnvironment cloudPassportEnvironment, Cluster cluster, Set<String> inventoryEnvironmentIds) {
+        Environment environment = environmentRepository.findById(cloudPassportEnvironment.id()).orElse(null);
+        if (environment != null) {
+            return environment;
+        }
+        environment = environmentRepository.findByName(cloudPassportEnvironment.name()).stream()
+                .filter(env -> cluster.getId().equals(env.getClusterId()))
+                .filter(env -> !inventoryEnvironmentIds.contains(env.getId()))
+                .findFirst().orElse(null);
+        if (environment == null) {
+            return null;
+        }
+        String oldId = environment.getId();
+        environment.setId(cloudPassportEnvironment.id());
+        environmentRepository.save(environment);
+        environmentRepository.deleteById(oldId);
+        Log.infof("Environment %s in cluster %s has a new id in the inventory service: %s -> %s",
+                environment.getName(), cluster.getName(), oldId, environment.getId());
+        return environment;
+    }
+
+    /**
+     * Finds the namespace by the id from the inventory service, or moves a record with the same name in this cluster
+     * to that id, the same way as {@link #findEnvironment}.
+     */
+    private Namespace findNamespace(CloudPassportNamespace cloudPassportNamespace, Cluster cluster, Set<String> inventoryNamespaceIds) {
+        Namespace namespace = namespaceRepository.findByUid(cloudPassportNamespace.id()).orElse(null);
+        if (namespace != null) {
+            return namespace;
+        }
+        namespace = namespaceRepository.findByClusterId(cluster.getId()).stream()
+                .filter(ns -> cloudPassportNamespace.name().equals(ns.getName()))
+                .filter(ns -> !inventoryNamespaceIds.contains(ns.getId()))
+                .findFirst().orElse(null);
+        if (namespace == null) {
+            return null;
+        }
+        String oldId = namespace.getId();
+        namespace.setId(cloudPassportNamespace.id());
+        namespaceRepository.save(namespace);
+        namespaceRepository.deleteByUid(oldId);
+        Log.infof("Namespace %s in cluster %s has a new id in the inventory service: %s -> %s",
+                namespace.getName(), cluster.getName(), oldId, namespace.getId());
+        return namespace;
+    }
+
+    private Namespace createNamespace(CloudPassportNamespace cloudPassportNamespace, Cluster cluster) {
+        Namespace namespace = new Namespace();
         namespace.setId(cloudPassportNamespace.id());
         namespace.setName(cloudPassportNamespace.name());
         namespace.setClusterId(cluster.getId());
-        namespace.setEnvironmentId(environment.getId());
-        environment.addNamespaceId(namespace.getId());
         return namespace;
     }
 
