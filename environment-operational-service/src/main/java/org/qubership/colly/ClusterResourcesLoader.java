@@ -44,6 +44,9 @@ public class ClusterResourcesLoader {
     @ConfigProperty(name = "colly.environment-operational-service.config-map.versions.name")
     String versionsConfigMapName;
 
+    @ConfigProperty(name = "colly.environment-operational-service.config-map.versions.enabled")
+    boolean versionsConfigMapEnabled;
+
     @ConfigProperty(name = "colly.environment-operational-service.cluster-resource-loader.connect-timeout-ms", defaultValue = "10000")
     int connectTimeoutMs;
 
@@ -160,15 +163,17 @@ public class ClusterResourcesLoader {
                     Log.warn("Namespace " + namespace.getName() + " does not exist in k8s. Skipping it.");
                     continue;
                 }
-                V1ConfigMap versionsConfigMap = loadVersionsConfigMap(coreV1Api, cloudPassportNamespace.name());
-                if (versionsConfigMap == null) {
-                    Log.warn("Versions config map not found in namespace " + cloudPassportNamespace.name() + ". Skipping it.");
-                    continue;
-                }
-                Instant configMapCreationTime = versionsConfigMap.getMetadata().getCreationTimestamp().toInstant();
-                if (environment.getCleanInstallationDate() == null || environment.getCleanInstallationDate().isBefore(configMapCreationTime)) {
-                    Log.info("Setting clean installation date for environment " + environment.getName() + " to " + configMapCreationTime);
-                    environment.setCleanInstallationDate(configMapCreationTime);
+                if (versionsConfigMapEnabled) {
+                    V1ConfigMap versionsConfigMap = loadVersionsConfigMap(coreV1Api, cloudPassportNamespace.name());
+                    if (versionsConfigMap == null) {
+                        Log.warn("Versions config map not found in namespace " + cloudPassportNamespace.name() + ". Skipping it.");
+                        continue;
+                    }
+                    Instant configMapCreationTime = versionsConfigMap.getMetadata().getCreationTimestamp().toInstant();
+                    if (environment.getCleanInstallationDate() == null || environment.getCleanInstallationDate().isBefore(configMapCreationTime)) {
+                        Log.info("Setting clean installation date for environment " + environment.getName() + " to " + configMapCreationTime);
+                        environment.setCleanInstallationDate(configMapCreationTime);
+                    }
                 }
 
                 Log.info("Namespace " + namespace.getName() + " was loaded successfully.");
