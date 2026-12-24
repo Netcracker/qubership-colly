@@ -1611,6 +1611,27 @@ class InventoryServiceRestTest {
 
     @Test
     @TestSecurity(user = "test")
+    void sync_keepsClusterAndEnvironments_whenCredsCannotBeDecrypted() {
+        Environment before = prepareEnvironmentForTests("env-test");
+        String token = clusterRepository.findById(before.getClusterId()).getToken();
+
+        // No age key is configured in tests
+        mockGitService.setCloneAction((url, dest) -> {
+            FileUtils.copyDirectory(new File("src/test/resources/" + url), dest);
+            File creds = new File(dest, "environments/test-cluster/cloud-passport/test-cluster-creds.yml");
+            if (creds.exists()) {
+                FileUtils.copyFile(new File("src/test/resources/sops/encrypted-creds.yml"), creds);
+            }
+        });
+        Environment after = prepareEnvironmentForTests("env-test");
+
+        assertThat(after.getId(), equalTo(before.getId()));
+        assertThat(after.getClusterId(), equalTo(before.getClusterId()));
+        assertThat(clusterRepository.findById(after.getClusterId()).getToken(), equalTo(token));
+    }
+
+    @Test
+    @TestSecurity(user = "test")
     void sync_removes_deleted_project_from_cache() {
         // First sync: both solar_earth and solar_saturn projects are loaded
         given()

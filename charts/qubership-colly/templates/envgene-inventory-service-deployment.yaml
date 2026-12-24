@@ -62,6 +62,13 @@ spec:
                   key: gitToken-{{ .region }}
                   name: {{ $.Values.colly.envgeneInventoryService.serviceName }}-secret
             {{- end }}
+            {{- if .Values.colly.envgeneInventoryService.sopsAgeKeys }}
+            - name: COLLY_EIS_SOPS_AGE_KEYS
+              valueFrom:
+                secretKeyRef:
+                  key: sopsAgeKeys
+                  name: {{ .Values.colly.envgeneInventoryService.serviceName }}-secret
+            {{- end }}
             - name: COLLY_EIS_CRON_SCHEDULE
               value: {{ .Values.colly.envgeneInventoryService.cronSchedule }}
             - name: QUARKUS_OIDC_AUTH_SERVER_URL

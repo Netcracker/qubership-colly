@@ -49,6 +49,9 @@ public class CloudPassportLoader {
     @Inject
     GitRepositoryLocks gitRepositoryLocks;
 
+    @Inject
+    SopsService sopsService;
+
     @ConfigProperty(name = "colly.eis.cloud.passport.folder")
     String cloudPassportFolder;
 
@@ -73,7 +76,7 @@ public class CloudPassportLoader {
                 cloudPassports.addAll(paths.filter(Files::isDirectory)
                         .map(path -> path.resolve(CLOUD_PASSPORT_FOLDER))
                         .filter(Files::isDirectory)
-                        .map(path -> processYamlFilesInClusterFolder(gitInfo, path, path.getParent()))
+                        .map(path -> processYamlFilesInClusterFolder(gitInfo, path, path.getParent(), failedProjectIds))
                         .filter(Objects::nonNull)
                         .toList());
             } catch (Exception e) {
@@ -242,7 +245,8 @@ public class CloudPassportLoader {
         }
     }
 
-    private CloudPassport processYamlFilesInClusterFolder(GitInfo gitInfo, Path cloudPassportFolderPath, Path clusterFolderPath) {
+    private CloudPassport processYamlFilesInClusterFolder(GitInfo gitInfo, Path cloudPassportFolderPath, Path clusterFolderPath,
+                                                          Set<String> failedProjectIds) {
         Log.info("Loading Cloud Passport from " + cloudPassportFolderPath);
         String clusterName = clusterFolderPath.getFileName().toString();
         Set<CloudPassportEnvironment> environments = processEnvironmentsInClusterFolder(clusterFolderPath, gitInfo, clusterName);
@@ -277,6 +281,12 @@ public class CloudPassportLoader {
                     .map(path -> parseTokenFromCredsFile(path, cloudPassportData))
                     .findFirst().orElseThrow(() -> new IllegalArgumentException("Cloud passport creds file with name (" + clusterName + "-creds.yml|yaml, passport-creds.yml|yaml) is not found in " + cloudPassportFolderPath));
 
+        } catch (SopsDecryptionException e) {
+            Log.errorf("Failed to decrypt creds of cluster %s in %s, keeping its previously loaded data: %s",
+                    clusterName, cloudPassportFolderPath, e.getMessage());
+            // The cluster is still in Git: a failed project keeps its clusters and environments in the cache
+            failedProjectIds.add(gitInfo.projectId());
+            return null;
         } catch (Exception e) {
             Log.errorf("Error loading Cloud Passport from %s. %s", cloudPassportFolderPath, e.getMessage());
             return null;
@@ -525,8 +535,12 @@ public class CloudPassportLoader {
 
     String parseTokenFromCredsFile(Path path, CloudPassportData cloudPassportData) {
         ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
-        try (FileInputStream inputStream = new FileInputStream(path.toFile())) {
-            JsonNode jsonNode = mapper.readTree(inputStream);
+        try {
+            byte[] content = Files.readAllBytes(path);
+            JsonNode jsonNode = mapper.readTree(content);
+            if (sopsService.isEncrypted(jsonNode)) {
+                jsonNode = mapper.readTree(sopsService.decrypt(content));
+            }
             JsonNode tokenNode = jsonNode.get(cloudPassportData.cloud().cloudDeployToken());
             if (tokenNode != null) {
                 return tokenNode.findValue("secret").asText();

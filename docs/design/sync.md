@@ -87,7 +87,7 @@ Paths are relative to the repository root.
 | Data                  | Source                                                                                          |
 |-----------------------|-------------------------------------------------------------------------------------------------|
 | Cluster               | a folder under `environments/` that contains `cloud-passport/`; its name is the cluster name     |
-| Cluster properties    | `cloud-passport/<cluster>.y(a)ml` or `passport.y(a)ml`, token from the matching `-creds` file    |
+| Cluster properties    | `cloud-passport/<cluster>.y(a)ml` or `passport.y(a)ml`, token from the matching `-creds` file, decrypted in memory if it is [SOPS-encrypted](../CONFIGURATION.md#encrypted-instance-repositories) |
 | Environment           | `env_definition.yml` in the cluster folder (`<env>/Inventory/`)                                 |
 | Environment name      | `inventory.environmentName`, else the environment folder name                                   |
 | Namespaces            | `namespace.yml` files in the environment folder; `deployPostfix` = the parent folder name        |
@@ -131,6 +131,7 @@ A failed repository or a broken file in it never fails the sync. Startup, cron a
 |-----------------------------------------------------|--------------------------------------------------------------------------------------------|-----------------------|-------------|
 | Instance repository: no url, no token, git or folder error | repository skipped, others continue; no cluster of its project is deleted            | yes                   | 204         |
 | Instance repository folders cannot be read          | repository skipped, others continue; no cluster of its project is deleted                  | yes                   | 204         |
+| Cloud passport creds of a cluster cannot be decrypted | the cluster is skipped, others continue; its previous data is kept, no cluster of its project is deleted | yes | 204 |
 | A file of one environment is broken                 | see [Broken files](#broken-files)                                                          | no                    | 204         |
 | Dcl repository, a previous copy exists              | the previous copy keeps being read                                                         | no                    | 204         |
 | Dcl repository, no copy                             | `dclEffectiveSetPath = null`, deployment and runtime effective sets have an empty raw layer | no                   | 204         |
@@ -139,7 +140,7 @@ A failed repository or a broken file in it never fails the sync. Startup, cron a
 | Unknown `projectId`                                 | nothing is synced                                                                          | no                    | 404         |
 
 Each failure is logged when it happens, with the reason. The sync ends with the list of project ids
-that have a failed instance repository (broken environments are not in it):
+that have a failed instance repository or creds that cannot be decrypted (broken environments are not in it):
 
 ```
 ERROR [org.qub.col.CollyStorage] Failed to sync 1 project(s): [solar_earth]
@@ -182,7 +183,7 @@ These cases are not reported as failed projects. The data comes back with new id
 | Cause                                                                            | What is deleted                         |
 |----------------------------------------------------------------------------------|-----------------------------------------|
 | Project parameters file cannot be parsed, or has no `repositories`               | the project, its clusters, environments |
-| Cloud passport or its creds cannot be parsed                                     | the cluster and its environments        |
+| Cloud passport or its creds cannot be parsed (creds that cannot be decrypted are a [failure](#failures) instead) | the cluster and its environments        |
 | No `environments/` folder in an instance repository (wrong branch, for example)  | all clusters of that repository         |
 | Two projects have the same `name` and instance repository url, thus one folder   | the clusters of the project that is processed second |
 | Two repositories of one project have a cluster with the same name                | each save deletes the environments of the other: the last one wins, ids change on every sync |

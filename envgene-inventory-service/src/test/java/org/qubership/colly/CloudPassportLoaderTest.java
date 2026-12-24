@@ -19,6 +19,7 @@ import org.qubership.colly.projectrepo.Project;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -235,6 +236,9 @@ class CloudPassportLoaderTest {
 
     @InjectMock
     GitService gitService;
+
+    @InjectMock
+    SopsService sopsService;
 
     @Inject
     CloudPassportLoader loader;
@@ -755,6 +759,56 @@ class CloudPassportLoaderTest {
         } finally {
             lockedInStableFolder.setReadable(true);
         }
+    }
+
+    private static final String CLUSTER_CREDS = CLUSTER_DIR + "cloud-passport/test-cluster-creds.yml";
+
+    @Test
+    @TestConfigProperty(key = "colly.eis.cloud.passport.folder", value = "target/test-cloud-passport-folder")
+    void encryptedCreds_areDecryptedInMemory() throws IOException {
+        useEncryptedCreds();
+        when(sopsService.decrypt(any())).thenReturn("""
+                cloud-deploy-sa-token:
+                  type: secret
+                  data:
+                    secret: decrypted-token
+                """.getBytes(StandardCharsets.UTF_8));
+        Project project = new Project("1", "encrypted",
+                List.of(new InstanceRepository("gitrepo_with_cloudpassports", "main", "42", "cn")),
+                null, List.of(), List.of());
+
+        CloudPassportLoadResult result = loader.loadCloudPassports(List.of(project));
+
+        assertThat(result.failedProjectIds(), empty());
+        assertThat(result.cloudPassports().stream().map(CloudPassport::token).toList(), contains("decrypted-token"));
+        Path clone = Path.of(CLONE_ROOT + CloudPassportLoader.repositoryFolderName(project, "gitrepo_with_cloudpassports"));
+        assertThat(Files.readString(clone.resolve(CLUSTER_CREDS)), is(Files.readString(ENCRYPTED_CREDS)));
+    }
+
+    @Test
+    @TestConfigProperty(key = "colly.eis.cloud.passport.folder", value = "target/test-cloud-passport-folder")
+    void encryptedCreds_notDecrypted_markProjectAsFailed_andDoNotStopNextProjects() {
+        useEncryptedCreds();
+        when(sopsService.decrypt(any())).thenThrow(new SopsDecryptionException("wrong key"));
+        Project broken = new Project("broken", "encrypted-wrong-key",
+                List.of(new InstanceRepository("gitrepo_with_cloudpassports", "main", "42", "cn")),
+                null, List.of(), List.of());
+        Project next = new Project("next", "after-encrypted",
+                List.of(new InstanceRepository("gitrepo_with_unreachable_cluster", "main", "43", "cn")),
+                null, List.of(), List.of());
+
+        CloudPassportLoadResult result = loader.loadCloudPassports(List.of(broken, next));
+
+        assertThat(result.failedProjectIds(), contains("broken"));
+        assertThat(result.cloudPassports().stream().map(CloudPassport::name).toList(), contains("unreachable-cluster"));
+    }
+
+    private static final Path ENCRYPTED_CREDS = Path.of("src/test/resources/sops/encrypted-creds.yml");
+
+    private void useEncryptedCreds() {
+        when(sopsService.isEncrypted(argThat(node -> node != null && node.has("sops")))).thenReturn(true);
+        changeClone("gitrepo_with_cloudpassports",
+                dest -> FileUtils.copyFile(ENCRYPTED_CREDS.toFile(), new File(dest, CLUSTER_CREDS)));
     }
 
     @FunctionalInterface

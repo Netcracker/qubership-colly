@@ -1,0 +1,133 @@
+package org.qubership.colly;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/**
+ * Runs the real sops binary; the tests that need it are skipped when it is not on PATH.
+ * The keys were generated for this test only, the file is encrypted for CLASSIC and POST_QUANTUM.
+ */
+class SopsServiceTest {
+
+    private static final String CLASSIC = "AGE-SECRET-KEY-1CLHWD90XWV3L23WDYVJ5TSC3HU3MEAFJ5W75YTEHMHRAEP8LH2VSYZVP3J"; // gitleaks:allow
+    private static final String POST_QUANTUM = "AGE-SECRET-KEY-PQ-1JAUL2XLZRXFE4WSSNSNSPCQGPHEMFSU2DTGAK6NKN7Q73WFSZX8QCV3JJG"; // gitleaks:allow
+    private static final String NOT_A_RECIPIENT = "AGE-SECRET-KEY-1KY72ZVJ4RC0KT3XYQWRLLC0T5F7Z0SMWNNNFVP3AQ8VGW4CSF6KQGV0VUJ"; // gitleaks:allow
+    private static final String TOKEN = "some_token_for_test_cluster";
+
+    private final ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
+    private byte[] encrypted;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        encrypted = Files.readAllBytes(Path.of("src/test/resources/sops/encrypted-creds.yml"));
+    }
+
+    @Test
+    void isEncrypted_byTopLevelSopsKey() throws IOException {
+        SopsService service = service(null);
+
+        assertTrue(service.isEncrypted(mapper.readTree(encrypted)));
+        assertFalse(service.isEncrypted(mapper.readTree("token:\n  data:\n    sops: value\n")));
+        assertFalse(service.isEncrypted(mapper.readTree("")));
+        assertFalse(service.isEncrypted(null));
+    }
+
+    @Test
+    void decrypt_withAnyRecipientKey() throws IOException {
+        assumeSopsAvailable();
+        for (String key : new String[]{CLASSIC, POST_QUANTUM}) {
+            assertDecrypted(service(key));
+        }
+    }
+
+    @Test
+    void decrypt_withSeveralKeys_usesTheMatchingOne() throws IOException {
+        assumeSopsAvailable();
+
+        assertDecrypted(service(NOT_A_RECIPIENT + "\n" + CLASSIC));
+        assertDecrypted(service("# created: 2026-01-01\n" + CLASSIC + "\n\n" + NOT_A_RECIPIENT + "\n"));
+    }
+
+    @Test
+    void decrypt_withoutKey_namesTheProperty() {
+        for (String keys : new String[]{null, "", " \n"}) {
+            SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service(keys).decrypt(encrypted));
+            assertThat(e.getMessage(), containsString("colly.eis.sops.age-keys"));
+        }
+    }
+
+    @Test
+    void decrypt_withWrongKey_failsWithShortMessageWithoutKey() {
+        assumeSopsAvailable();
+
+        SopsDecryptionException e = assertThrows(SopsDecryptionException.class,
+                () -> service(NOT_A_RECIPIENT).decrypt(encrypted));
+
+        assertThat(e.getMessage(), containsString("did not match any of the recipients"));
+        assertThat(e.getMessage(), not(containsString("AGE-SECRET-KEY")));
+        assertThat(e.getMessage().length(), lessThan(2000));
+    }
+
+    @Test
+    void decrypt_malformedKey_isNotPrinted() {
+        assumeSopsAvailable();
+        String malformed = CLASSIC.substring(0, CLASSIC.length() - 1) + "!";
+
+        SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service(malformed).decrypt(encrypted));
+
+        assertThat(e.getMessage(), containsString("failed to parse"));
+        assertThat(e.getMessage(), not(containsString(malformed)));
+    }
+
+    @Test
+    void decrypt_changedFile_fails() {
+        assumeSopsAvailable();
+        byte[] changed = new String(encrypted, StandardCharsets.UTF_8)
+                .replaceFirst("type: secret", "type: changed").getBytes(StandardCharsets.UTF_8);
+
+        SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service(CLASSIC).decrypt(changed));
+
+        assertThat(e.getMessage(), containsString("MAC mismatch"));
+    }
+
+    private void assertDecrypted(SopsService service) throws IOException {
+        JsonNode decrypted = mapper.readTree(service.decrypt(encrypted));
+
+        assertEquals(TOKEN, decrypted.at("/cloud-deploy-sa-token/data/secret").asText());
+        assertFalse(service.isEncrypted(decrypted));
+    }
+
+    private static SopsService service(String keys) {
+        SopsService service = new SopsService();
+        service.ageKeys = Optional.ofNullable(keys);
+        return service;
+    }
+
+    private static void assumeSopsAvailable() {
+        boolean available;
+        try {
+            available = new ProcessBuilder("sops", "--version").redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0;
+        } catch (IOException e) {
+            available = false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            available = false;
+        }
+        assumeTrue(available, "sops is not on PATH");
+    }
+}
