@@ -12,6 +12,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      # Without sops the decryption tests are skipped. The Dockerfile holds the version and the checksum.
+      - name: Install sops
+        run: |
+          set -euo pipefail
+          dockerfile=envgene-inventory-service/Dockerfile
+          version="$(sed -n 's/^ARG SOPS_VERSION=//p' "$dockerfile")"
+          sha256="$(sed -n 's/^ARG SOPS_SHA256=//p' "$dockerfile")"
+          curl -fsSL -o "$RUNNER_TEMP/sops" "https://github.com/getsops/sops/releases/download/${version}/sops-${version}.linux.amd64"
+          echo "${sha256}  $RUNNER_TEMP/sops" | sha256sum -c -
+          sudo install -m 755 "$RUNNER_TEMP/sops" /usr/local/bin/sops
       - name: Build java
         uses: netcracker/qubership-workflow-hub/actions/maven-snapshot-deploy@main
         with:
