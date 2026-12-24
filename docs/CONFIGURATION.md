@@ -455,6 +455,9 @@ Files encrypted for `age1pq1...` recipients need a recent SOPS version: 3.13.3 w
 2. Replace the old public key with the new one in the recipients and update the encrypted files.
 3. Remove the old private key and redeploy.
 
+The service reads the keys only at start. The chart restarts the pod when its Secret changes; without Helm, restart
+the service after each key change.
+
 ### When a file cannot be decrypted
 
 The cluster keeps its previously loaded data and ids, and its changes in Git are not visible until the problem is
