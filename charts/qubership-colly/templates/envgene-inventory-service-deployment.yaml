@@ -21,6 +21,8 @@ spec:
     metadata:
       annotations:
         app.quarkus.io/quarkus-version: 3.27.2
+        # Env variables from the Secret are read only at start: a changed Secret must restart the pod
+        checksum/secret: {{ include (print $.Template.BasePath "/envgene-inventory-service-secret.yaml") . | sha256sum }}
       labels:
         name: {{ .Values.colly.envgeneInventoryService.serviceName }}
         app.kubernetes.io/name: {{ .Values.colly.envgeneInventoryService.serviceName }}
