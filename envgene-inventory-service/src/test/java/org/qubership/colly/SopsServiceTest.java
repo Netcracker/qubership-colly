@@ -65,7 +65,8 @@ class SopsServiceTest {
     @Test
     void decrypt_withoutKey_namesTheProperty() {
         for (String keys : new String[]{null, "", " \n"}) {
-            SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service(keys).decrypt(encrypted));
+            SopsService service = service(keys);
+            SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service.decrypt(encrypted));
             assertThat(e.getMessage(), containsString("colly.eis.sops.age-keys"));
         }
     }
@@ -73,9 +74,9 @@ class SopsServiceTest {
     @Test
     void decrypt_withWrongKey_failsWithShortMessageWithoutKey() {
         assumeSopsAvailable();
+        SopsService service = service(NOT_A_RECIPIENT);
 
-        SopsDecryptionException e = assertThrows(SopsDecryptionException.class,
-                () -> service(NOT_A_RECIPIENT).decrypt(encrypted));
+        SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service.decrypt(encrypted));
 
         assertThat(e.getMessage(), containsString("did not match any of the recipients"));
         assertThat(e.getMessage(), not(containsString("AGE-SECRET-KEY")));
@@ -86,8 +87,9 @@ class SopsServiceTest {
     void decrypt_malformedKey_isNotPrinted() {
         assumeSopsAvailable();
         String malformed = CLASSIC.substring(0, CLASSIC.length() - 1) + "!";
+        SopsService service = service(malformed);
 
-        SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service(malformed).decrypt(encrypted));
+        SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service.decrypt(encrypted));
 
         assertThat(e.getMessage(), containsString("failed to parse"));
         assertThat(e.getMessage(), not(containsString(malformed)));
@@ -98,8 +100,9 @@ class SopsServiceTest {
         assumeSopsAvailable();
         byte[] changed = new String(encrypted, StandardCharsets.UTF_8)
                 .replaceFirst("type: secret", "type: changed").getBytes(StandardCharsets.UTF_8);
+        SopsService service = service(CLASSIC);
 
-        SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service(CLASSIC).decrypt(changed));
+        SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service.decrypt(changed));
 
         assertThat(e.getMessage(), containsString("MAC mismatch"));
     }
@@ -114,6 +117,7 @@ class SopsServiceTest {
     private static SopsService service(String keys) {
         SopsService service = new SopsService();
         service.ageKeys = Optional.ofNullable(keys);
+        service.sopsBinary = "sops";
         return service;
     }
 

@@ -33,6 +33,10 @@ public class SopsService {
     @ConfigProperty(name = AGE_KEYS_PROPERTY)
     Optional<String> ageKeys;
 
+    // An absolute path in the image: the private keys must not reach another "sops" found through PATH
+    @ConfigProperty(name = "colly.eis.sops.binary")
+    String sopsBinary;
+
     public boolean isEncrypted(JsonNode content) {
         return content != null && content.has(SOPS_METADATA_FIELD);
     }
@@ -45,7 +49,7 @@ public class SopsService {
     public byte[] decrypt(byte[] encryptedYaml) {
         String keys = ageKeys.filter(StringUtils::isNotBlank)
                 .orElseThrow(() -> new SopsDecryptionException("no age private key is configured, set " + AGE_KEYS_PROPERTY));
-        ProcessBuilder processBuilder = new ProcessBuilder("sops", "decrypt", "--input-type", "yaml", "--output-type", "yaml");
+        ProcessBuilder processBuilder = new ProcessBuilder(sopsBinary, "decrypt", "--input-type", "yaml", "--output-type", "yaml");
         Map<String, String> environment = processBuilder.environment();
         // Only the configured keys count, not SOPS_* variables of the service itself
         environment.keySet().removeIf(name -> name.startsWith("SOPS_"));
