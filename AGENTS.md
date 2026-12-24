@@ -25,6 +25,7 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
 ```
 
 - Tests use Quarkus Dev Services for Redis → **Docker must be running**. Write-path tests also need `yq` on `PATH`.
+  `SopsServiceTest` needs `sops` 3.13.3 or newer on `PATH`; without `sops` its decryption tests are skipped.
 
 ```bash
 ./mvnw clean install                                      # build all modules, run all tests, install the artifacts
@@ -103,6 +104,7 @@ All paths below are relative to `envgene-inventory-service/src/main/java/org/qub
 | `UpdateEnvironmentService` | Writes environment changes back to Git                         |
 | `GitService`, `GitRepositoryLocks` | Clone/update/push repositories; per-repo locking       |
 | `YqService`                | In-place YAML edits by shelling out to the `yq` binary         |
+| `SopsService`              | Decrypts SOPS-encrypted cloud passport creds in memory with the `sops` binary |
 
 ### Tests
 

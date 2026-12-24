@@ -22,6 +22,7 @@ The Qubership Colly Helm chart provides a complete deployment solution for Kuber
 | `projectRepoUrl`           | Git URL of the project configuration repository                                                           | -                                                     |
 | `projectRepoGitToken`      | Git token for cloning the project repository (see [Git Token Configuration](#git-token-configuration))    | -                                                     |
 | `gitTokens`                | Per-region Git tokens for instance repositories (see [Git Token Configuration](#git-token-configuration)) | `[]`                                                  |
+| `sopsAgeKeys`              | List of age private keys for encrypted instance repositories (see [Encrypted Instance Repositories](#encrypted-instance-repositories)) | `[]` |
 | `cronSchedule`             | Synchronization schedule (cron)                                                                           | `0 0/2 * * * ?`                                       |
 | `cloudCoreSupport`         | Enable Cloud Core integration                                                                             | `false`                                               |
 | `idp.url`                  | OIDC auth server URL                                                                                      | -                                                     |
@@ -282,6 +283,7 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 | `COLLY_EIS_PROJECT_REPO_GIT_TOKEN` | Git token for cloning the project repository                                                                                                                                                                  | -                                 |
 | `COLLY_EIS_GIT_TOKENS_<REGION>`    | Git token for the given region (e.g. `COLLY_EIS_GIT_TOKENS_CN`). Used to clone instance repositories when no explicit token is set on the repository. See [Git Token Configuration](#git-token-configuration) | -                                 |
 | `COLLY_EIS_GIT_DEFAULT_REGION`     | Region assumed for instance and dcl repositories without `region`                                                                                                                                             | `cn`                              |
+| `COLLY_EIS_SOPS_AGE_KEYS`          | age private keys, one per line, for encrypted instance repositories. See [Encrypted Instance Repositories](#encrypted-instance-repositories) | - |
 | `COLLY_EIS_CRON_SCHEDULE`          | Synchronization schedule for inventory data                                                                                                                                                                   | `0 * * * * ?`                     |
 | `QUARKUS_OIDC_AUTH_SERVER_URL`     | OIDC provider URL (e.g., Keycloak realm URL)                                                                                                                                                                  | -                                 |
 | `QUARKUS_OIDC_CLIENT_ID`           | OIDC client ID                                                                                                                                                                                                | `colly-envgene-inventory-service` |
@@ -384,6 +386,86 @@ repositories:
     url: https://gitlab.com/my-org/default-region-repo.git
     branch: main
 ```
+
+## Encrypted Instance Repositories
+
+Inventory service reads instance repositories whose credential files are encrypted with
+[SOPS](https://github.com/getsops/sops) and [age](https://github.com/FiloSottile/age), for example by EnvGene.
+It decrypts only the Cloud Passport creds file (`cloud-passport/<cluster>-creds.yml` or `passport-creds.yml`), which
+holds the cluster token. The file is decrypted in memory, the copy on disk stays encrypted.
+
+Encryption is detected by the top-level `sops` key of the file, so there is no setting per repository, and encrypted
+and plaintext repositories can be used together. No key is needed if all repositories are plaintext.
+
+### Who does what
+
+| Side                           | Responsibility                                                                             |
+|--------------------------------|--------------------------------------------------------------------------------------------|
+| Colly operator                 | Generates, stores and rotates the age key pair, passes the private key to Colly            |
+| Instance repository maintainer | Encrypts the Cloud Passport creds so that the public key of Colly is one of the recipients |
+
+A dedicated key pair for Colly is recommended: it can be revoked without changing the keys of other systems. Any key
+that can decrypt the file works, both classic (`age1...`) and post-quantum (`age1pq1...`).
+
+### Setup
+
+Update Colly and pass the key **before** the repository is encrypted. Versions without SOPS support take the encrypted
+text as the cluster token and lose access to the cluster.
+
+1. Generate a key pair and get its public key:
+
+   ```bash
+   age-keygen -o colly-age-key.txt
+   age-keygen -y colly-age-key.txt
+   ```
+
+2. Pass the private key (the line that starts with `AGE-SECRET-KEY-`) to Colly:
+
+   ```yaml
+   colly:
+     envgeneInventoryService:
+       sopsAgeKeys:
+         - <age private key>
+   ```
+
+   The chart stores the keys in the Secret of the service. Without Helm, set `COLLY_EIS_SOPS_AGE_KEYS`
+   (property `colly.eis.sops.age-keys`), one key per line.
+
+3. In the instance repository, add the public key of Colly to the recipients. In EnvGene it is the `PUBLIC_AGE_KEYS`
+   variable, a comma-separated list. Keep the EnvGene key in it.
+4. Add the recipient to the files that are already encrypted. The EnvGene pre-commit hook skips encrypted files, so
+   use `sops updatekeys` with a key that can decrypt them now. `sops-config.yaml` must list **all** recipients:
+
+   ```yaml
+   creation_rules:
+     - age: "<EnvGene public key>,<Colly public key>"
+   ```
+
+   ```bash
+   sops --config sops-config.yaml updatekeys --yes \
+     environments/<cluster>/cloud-passport/<cluster>-creds.yml
+   ```
+
+Files encrypted for `age1pq1...` recipients need a recent SOPS version: 3.13.3 works, 3.9.0 and older fail with
+`unknown type "AGE-SECRET-KEY-PQ-"`.
+
+### Key rotation
+
+1. Add the new private key to `sopsAgeKeys` next to the old one and redeploy.
+2. Replace the old public key with the new one in the recipients and update the encrypted files.
+3. Remove the old private key and redeploy.
+
+### When a file cannot be decrypted
+
+The cluster keeps its previously loaded data and ids, and its changes in Git are not visible until the problem is
+fixed (see [Synchronization](design/sync.md#failures)). The error is logged on every sync:
+
+| Text in the log                             | Cause                                                             |
+|---------------------------------------------|-------------------------------------------------------------------|
+| `no age private key is configured`          | Colly has no key                                                  |
+| `any of the recipients`                     | The public key of Colly is not among the recipients of the file   |
+| `failed to parse 'SOPS_AGE_KEY'`            | The configured key is malformed                                   |
+| `MAC mismatch`                              | The file was changed after encryption without SOPS                |
 
 ## Docker Compose Configuration
 

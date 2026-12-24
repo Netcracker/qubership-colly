@@ -86,7 +86,7 @@ ENV LANGUAGE='en_US:en'
 # of the passwd entry the entrypoint creates for an arbitrary UID.
 ENV HOME=/tmp
 
-# Install yq as root, then switch back to non-root user
+# Install yq and sops as root, then switch back to non-root user
 USER root
 # curl is already present in the base image — no extra apk packages (avoids pulling GNU wget + pcre2 into the image)
 ARG YQ_VERSION=v4.54.3
@@ -94,6 +94,12 @@ ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
 RUN curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" && \
     echo "${YQ_SHA256}  /usr/local/bin/yq" | sha256sum -c - && \
     chmod +x /usr/local/bin/yq
+# Older sops versions cannot read files encrypted for post-quantum age recipients (age1pq1...)
+ARG SOPS_VERSION=v3.13.3
+ARG SOPS_SHA256=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+RUN curl -fsSL -o /usr/local/bin/sops "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64" && \
+    echo "${SOPS_SHA256}  /usr/local/bin/sops" | sha256sum -c - && \
+    chmod +x /usr/local/bin/sops
 
 # We make four distinct layers so if there are application changes the library layers can be re-used
 COPY --chown=185 target/quarkus-app/lib/ /deployments/lib/

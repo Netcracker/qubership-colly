@@ -101,6 +101,8 @@ What a failure means for Redis, the log and the HTTP status is described in [syn
 
 - **Instance repository**: on any failure (no url, no token, git error, folder replacement) the repository is skipped
   for this sync and the others continue. Its project is reported in `CloudPassportLoadResult.failedProjectIds`.
+  A project is reported there too when the creds of one of its clusters cannot be decrypted. The rest of the
+  repository is still read.
 - **DCL repository**: a failure never stops the sync. If a copy from a previous sync exists, it keeps being read.
 - **Project repository**: a failure to clone it aborts `syncAll`. A failed clone throws, and the old copy is already deleted
   by then. If the folder cannot be cleaned, `loadProjects` returns `null`, which `syncAll` does not handle (NPE).

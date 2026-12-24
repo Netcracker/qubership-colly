@@ -395,8 +395,9 @@ and atomic removal of all UI-override paramsets and their inventory entries.
 - **EnvGene reaction to `null`-valued parameters.** Verify how `env_build` treats a paramset key whose value
   is `null`: as the reserved `envgeneNullValue`, as a literal null, or as a removal directive during merge.
   Outcome may change how Colly translates the POST `null` semantics on the storage side.
-- **Encrypted-repo guard.** Encrypted repositories are an unsupported assumption with no explicit POST-time
-  guard. Whether Colly should refuse POST on detection - and how to detect cheaply - is undecided.
+- **Encrypted-repo guard.** Sync reads repositories with SOPS-encrypted credential files. Writing encrypted values
+  is still an unsupported assumption with no explicit POST-time guard. Whether Colly should refuse POST on
+  detection - and how to detect cheaply - is undecided.
 - **DELETE endpoint.** Deferred to a follow-up iteration. Atomic removal of all UI-override paramsets and
   their inventory entries for an environment needs design.
 
