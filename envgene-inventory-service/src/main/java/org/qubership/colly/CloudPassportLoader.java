@@ -40,20 +40,31 @@ public class CloudPassportLoader {
     public static final String MONITORING_TYPE_VICTORIA_DB = "VictoriaDB";
     private static final String CLOUD_PASSPORT_FOLDER = "cloud-passport";
     private static final String ENVIRONMENTS_FOLDER = "environments";
-    @Inject
-    GitService gitService;
 
-    @Inject
-    ParamsetService paramsetService;
-
-    @Inject
-    GitRepositoryLocks gitRepositoryLocks;
+    private final GitService gitService;
+    private final ParamsetService paramsetService;
+    private final GitRepositoryLocks gitRepositoryLocks;
+    private final SopsService sopsService;
 
     @ConfigProperty(name = "colly.eis.cloud.passport.folder")
     String cloudPassportFolder;
 
     @ConfigProperty(name = GitService.DEFAULT_REGION_PROPERTY, defaultValue = GitService.DEFAULT_REGION)
     String defaultRegion;
+
+    @Inject
+    public CloudPassportLoader(GitService gitService, ParamsetService paramsetService,
+                               GitRepositoryLocks gitRepositoryLocks, SopsService sopsService) {
+        this.gitService = gitService;
+        this.paramsetService = paramsetService;
+        this.gitRepositoryLocks = gitRepositoryLocks;
+        this.sopsService = sopsService;
+    }
+
+    // For the client proxy of the bean: @QuarkusComponentTest does not generate this constructor
+    CloudPassportLoader() {
+        this(null, null, null, null);
+    }
 
     public CloudPassportLoadResult loadCloudPassports(List<Project> projects) {
         Set<String> failedProjectIds = new HashSet<>();
@@ -277,6 +288,11 @@ public class CloudPassportLoader {
                     .map(path -> parseTokenFromCredsFile(path, cloudPassportData))
                     .findFirst().orElseThrow(() -> new IllegalArgumentException("Cloud passport creds file with name (" + clusterName + "-creds.yml|yaml, passport-creds.yml|yaml) is not found in " + cloudPassportFolderPath));
 
+        } catch (SopsDecryptionException e) {
+            Log.errorf("Failed to decrypt creds of cluster %s in %s, loading it with an empty token: %s",
+                    clusterName, cloudPassportFolderPath, e.getMessage());
+            // Not null: environment-operational-service cannot create a Kubernetes client with a null token
+            token = "";
         } catch (Exception e) {
             Log.errorf("Error loading Cloud Passport from %s. %s", cloudPassportFolderPath, e.getMessage());
             return null;
@@ -285,18 +301,7 @@ public class CloudPassportLoader {
         String cloudApiHost = cloud.cloudProtocol() + "://" + cloud.cloudApiHost() + ":" + cloud.cloudApiPort();
         Log.info("Cloud API Host: " + cloudApiHost);
         Log.info("Cloud Dashboard URL: " + cloud.cloudDashboardUrl());
-        CSEData cse = cloudPassportData.cse();
-        String monitoringUri = null;
-        if (cse != null) {
-            if (StringUtils.isNotEmpty(cse.monitoringExtMonitoringQueryUrl())) {
-                monitoringUri = cse.monitoringExtMonitoringQueryUrl();
-                if (monitoringUri.contains("${MONITORING_NAMESPACE}") && cse.monitoringNamespace() != null) {
-                    monitoringUri = monitoringUri.replace("${MONITORING_NAMESPACE}", cse.monitoringNamespace());
-                }
-            } else if (cse.monitoringNamespace() != null && MONITORING_TYPE_VICTORIA_DB.equals(cse.monitoringType())) {
-                monitoringUri = "https://vmsingle-" + cse.monitoringNamespace() + "." + cloud.cloudPublicHost();
-            }
-        }
+        String monitoringUri = resolveMonitoringUri(cloudPassportData.cse(), cloud);
         Log.info("Monitoring URI: " + monitoringUri);
         DevopsData devops = cloudPassportData.devops();
         ArgocdData argocd = cloudPassportData.argocd();
@@ -318,6 +323,21 @@ public class CloudPassportLoader {
         Log.info("Cloud DBaaS URL: " + dbaasUrl);
         return new CloudPassport(clusterName, token, cloudApiHost, cloud.cloudPublicHost(), environments, monitoringUri, gitInfo,
                 cloud.cloudDashboardUrl(), dbaasUrl, cloud.cloudCmdbUrl(), argoUrl, achkaUrl, cloud.region());
+    }
+
+    private static String resolveMonitoringUri(CSEData cse, CloudData cloud) {
+        if (cse == null) {
+            return null;
+        }
+        String namespace = cse.monitoringNamespace();
+        String queryUrl = cse.monitoringExtMonitoringQueryUrl();
+        if (StringUtils.isNotEmpty(queryUrl)) {
+            return namespace == null ? queryUrl : queryUrl.replace("${MONITORING_NAMESPACE}", namespace);
+        }
+        if (namespace != null && MONITORING_TYPE_VICTORIA_DB.equals(cse.monitoringType())) {
+            return "https://vmsingle-" + namespace + "." + cloud.cloudPublicHost();
+        }
+        return null;
     }
 
     private Set<CloudPassportEnvironment> processEnvironmentsInClusterFolder(Path clusterFolderPath, GitInfo gitInfo, String clusterName) {
@@ -525,8 +545,12 @@ public class CloudPassportLoader {
 
     String parseTokenFromCredsFile(Path path, CloudPassportData cloudPassportData) {
         ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
-        try (FileInputStream inputStream = new FileInputStream(path.toFile())) {
-            JsonNode jsonNode = mapper.readTree(inputStream);
+        try {
+            byte[] content = Files.readAllBytes(path);
+            if (sopsService.isEncrypted(content)) {
+                content = sopsService.decrypt(content);
+            }
+            JsonNode jsonNode = mapper.readTree(content);
             JsonNode tokenNode = jsonNode.get(cloudPassportData.cloud().cloudDeployToken());
             if (tokenNode != null) {
                 return tokenNode.findValue("secret").asText();

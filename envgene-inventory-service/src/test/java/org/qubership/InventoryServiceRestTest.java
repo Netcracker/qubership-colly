@@ -19,6 +19,7 @@ import org.qubership.colly.db.data.Namespace;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -1607,6 +1608,38 @@ class InventoryServiceRestTest {
                 .statusCode(200)
                 .body("name", hasItem("env-test"))
                 .body("name", not(hasItem("env-metadata-test")));
+    }
+
+    @Test
+    @TestSecurity(user = "test")
+    void sync_loadsClusterWithEmptyToken_whenCredsCannotBeDecrypted() {
+        Environment before = prepareEnvironmentForTests("env-test");
+
+        // No age key is configured in this test, and the passport itself has changed
+        mockGitService.setCloneAction((url, dest) -> {
+            FileUtils.copyDirectory(new File("src/test/resources/" + url), dest);
+            File passport = new File(dest, "environments/test-cluster/cloud-passport/test-cluster.yml");
+            if (passport.exists()) {
+                FileUtils.copyFile(new File("src/test/resources/sops/encrypted-creds.yml"),
+                        new File(passport.getParentFile(), "test-cluster-creds.yml"));
+                FileUtils.writeStringToFile(passport, FileUtils.readFileToString(passport, StandardCharsets.UTF_8)
+                        .replace("http://localhost:8428", "http://changed-monitoring:8428"), StandardCharsets.UTF_8);
+            }
+        });
+        given()
+                .when().post("/colly/v2/inventory-service/manual-sync")
+                .then()
+                .statusCode(204);
+
+        given()
+                .when().get("/colly/v2/inventory-service/internal/cluster-infos")
+                .then()
+                .statusCode(200)
+                .rootPath("find { it.name == 'test-cluster' }")
+                .body("id", equalTo(before.getClusterId()))
+                .body("token", equalTo(""))
+                .body("monitoringUrl", equalTo("http://changed-monitoring:8428"))
+                .body("environments.find { it.name == 'env-test' }.id", equalTo(before.getId()));
     }
 
     @Test
