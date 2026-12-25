@@ -1,6 +1,7 @@
 package org.qubership.colly;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.apache.commons.lang3.StringUtils;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -26,6 +27,7 @@ public class SopsService {
 
     static final String AGE_KEYS_PROPERTY = "colly.eis.sops.age-keys";
     private static final String SOPS_METADATA_FIELD = "sops";
+    private static final ObjectMapper YAML_MAPPER = new ObjectMapper(new YAMLFactory());
     private static final int TIMEOUT_SECONDS = 30;
     // A post-quantum recipient is about 2000 characters long and is repeated in every sops error
     private static final Pattern LONG_RECIPIENT = Pattern.compile("(age1[a-z0-9]{12})[a-z0-9]+");
@@ -37,8 +39,13 @@ public class SopsService {
     @ConfigProperty(name = "colly.eis.sops.binary")
     String sopsBinary;
 
-    public boolean isEncrypted(JsonNode content) {
-        return content != null && content.has(SOPS_METADATA_FIELD);
+    /**
+     * @param yaml content of the file
+     * @return whether the file has the top-level {@code sops} key
+     * @throws IOException if the content is not valid YAML
+     */
+    public boolean isEncrypted(byte[] yaml) throws IOException {
+        return YAML_MAPPER.readTree(yaml).has(SOPS_METADATA_FIELD);
     }
 
     /**

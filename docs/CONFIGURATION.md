@@ -284,7 +284,7 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 | `COLLY_EIS_GIT_TOKENS_<REGION>`    | Git token for the given region (e.g. `COLLY_EIS_GIT_TOKENS_CN`). Used to clone instance repositories when no explicit token is set on the repository. See [Git Token Configuration](#git-token-configuration) | -                                 |
 | `COLLY_EIS_GIT_DEFAULT_REGION`     | Region assumed for instance and dcl repositories without `region`                                                                                                                                             | `cn`                              |
 | `COLLY_EIS_SOPS_AGE_KEYS`          | age private keys, one per line, for encrypted instance repositories. See [Encrypted Instance Repositories](#encrypted-instance-repositories) | - |
-| `COLLY_EIS_SOPS_BINARY`            | Path to the `sops` binary. Dev mode uses `sops` from `PATH` | `/usr/local/bin/sops` |
+| `COLLY_EIS_SOPS_BINARY`            | Path to the `sops` binary. Dev mode and tests use `sops` from `PATH` | `/usr/local/bin/sops` |
 | `COLLY_EIS_CRON_SCHEDULE`          | Synchronization schedule for inventory data                                                                                                                                                                   | `0 * * * * ?`                     |
 | `QUARKUS_OIDC_AUTH_SERVER_URL`     | OIDC provider URL (e.g., Keycloak realm URL)                                                                                                                                                                  | -                                 |
 | `QUARKUS_OIDC_CLIENT_ID`           | OIDC client ID                                                                                                                                                                                                | `colly-envgene-inventory-service` |
@@ -469,8 +469,9 @@ the service after each key change.
 
 ### When a file cannot be decrypted
 
-The cluster keeps its previously loaded data and ids, and its changes in Git are not visible until the problem is
-fixed (see [Synchronization](design/sync.md#failures)). The error is logged on every sync:
+The cluster is loaded with an empty token, also if it had a token before. Its other properties and environments are
+updated from Git as usual (see [Synchronization](design/sync.md#failures)). Until the problem is fixed, Colly has no
+access to the cluster, so its live state is not updated. The error is logged on every sync:
 
 | Text in the log                             | Cause                                                             |
 |---------------------------------------------|-------------------------------------------------------------------|

@@ -25,7 +25,8 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
 ```
 
 - Tests use Quarkus Dev Services for Redis → **Docker must be running**. Write-path tests also need `yq` on `PATH`.
-  `SopsServiceTest` needs `sops` 3.13.3 or newer on `PATH`; without `sops` its decryption tests are skipped.
+  `SopsServiceTest` and `EncryptedCloudPassportRestTest` need `sops` 3.13.3 or newer on `PATH`; without `sops` their
+  decryption tests are skipped.
 
 ```bash
 ./mvnw clean install                                      # build all modules, run all tests, install the artifacts
@@ -112,6 +113,7 @@ All paths below are relative to `envgene-inventory-service/src/main/java/org/qub
 |----------------------------------------|--------------------------------------------|
 | `org.qubership.InventoryServiceRestTest` | REST integration (`@QuarkusTest`, `@TestTransaction`) |
 | `org.qubership.EffectiveSetRestTest`   | Effective set REST integration             |
+| `EncryptedCloudPassportRestTest`       | SOPS-encrypted cloud passport, REST integration |
 | `UpdateEnvironmentServiceTest`         | Git file writes (`@QuarkusComponentTest`)  |
 | `CloudPassportLoaderTest`, `GitServiceTest` | Loader unit tests                     |
 
