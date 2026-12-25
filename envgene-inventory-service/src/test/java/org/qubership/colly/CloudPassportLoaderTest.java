@@ -39,6 +39,7 @@ import static org.hamcrest.Matchers.*;
 import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -787,7 +788,7 @@ class CloudPassportLoaderTest {
 
     @Test
     @TestConfigProperty(key = "colly.eis.cloud.passport.folder", value = "target/test-cloud-passport-folder")
-    void encryptedCreds_notDecrypted_markProjectAsFailed_andDoNotStopNextProjects() {
+    void encryptedCreds_notDecrypted_leaveTokenEmpty_andLoadTheRest() throws IOException {
         useEncryptedCreds();
         when(sopsService.decrypt(any())).thenThrow(new SopsDecryptionException("wrong key"));
         Project broken = new Project("broken", "encrypted-wrong-key",
@@ -799,14 +800,20 @@ class CloudPassportLoaderTest {
 
         CloudPassportLoadResult result = loader.loadCloudPassports(List.of(broken, next));
 
-        assertThat(result.failedProjectIds(), contains("broken"));
-        assertThat(result.cloudPassports().stream().map(CloudPassport::name).toList(), contains("unreachable-cluster"));
+        assertThat(result.failedProjectIds(), empty());
+        assertThat(result.cloudPassports().stream().map(CloudPassport::name).toList(),
+                contains("test-cluster", "unreachable-cluster"));
+        CloudPassport withoutToken = result.cloudPassports().getFirst();
+        assertThat(withoutToken.token(), is(""));
+        assertThat(withoutToken.dashboardUrl(), is("https://dashboard.example.com"));
+        assertThat(withoutToken.environments(), not(empty()));
     }
 
     private static final Path ENCRYPTED_CREDS = Path.of("src/test/resources/sops/encrypted-creds.yml");
 
-    private void useEncryptedCreds() {
-        when(sopsService.isEncrypted(argThat(node -> node != null && node.has("sops")))).thenReturn(true);
+    private void useEncryptedCreds() throws IOException {
+        byte[] encrypted = Files.readAllBytes(ENCRYPTED_CREDS);
+        when(sopsService.isEncrypted(aryEq(encrypted))).thenReturn(true);
         changeClone("gitrepo_with_cloudpassports",
                 dest -> FileUtils.copyFile(ENCRYPTED_CREDS.toFile(), new File(dest, CLUSTER_CREDS)));
     }

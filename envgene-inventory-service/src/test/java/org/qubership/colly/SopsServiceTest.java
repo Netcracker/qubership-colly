@@ -1,6 +1,5 @@
 package org.qubership.colly;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +22,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 class SopsServiceTest {
 
-    private static final String CLASSIC = "AGE-SECRET-KEY-1CLHWD90XWV3L23WDYVJ5TSC3HU3MEAFJ5W75YTEHMHRAEP8LH2VSYZVP3J"; // gitleaks:allow
+    static final String CLASSIC = "AGE-SECRET-KEY-1CLHWD90XWV3L23WDYVJ5TSC3HU3MEAFJ5W75YTEHMHRAEP8LH2VSYZVP3J"; // gitleaks:allow
     private static final String POST_QUANTUM = "AGE-SECRET-KEY-PQ-1JAUL2XLZRXFE4WSSNSNSPCQGPHEMFSU2DTGAK6NKN7Q73WFSZX8QCV3JJG"; // gitleaks:allow
     private static final String NOT_A_RECIPIENT = "AGE-SECRET-KEY-1KY72ZVJ4RC0KT3XYQWRLLC0T5F7Z0SMWNNNFVP3AQ8VGW4CSF6KQGV0VUJ"; // gitleaks:allow
     private static final String TOKEN = "some_token_for_test_cluster";
@@ -40,10 +39,9 @@ class SopsServiceTest {
     void isEncrypted_byTopLevelSopsKey() throws IOException {
         SopsService service = service(null);
 
-        assertTrue(service.isEncrypted(mapper.readTree(encrypted)));
-        assertFalse(service.isEncrypted(mapper.readTree("token:\n  data:\n    sops: value\n")));
-        assertFalse(service.isEncrypted(mapper.readTree("")));
-        assertFalse(service.isEncrypted(null));
+        assertTrue(service.isEncrypted(encrypted));
+        assertFalse(service.isEncrypted("token:\n  data:\n    sops: value\n".getBytes(StandardCharsets.UTF_8)));
+        assertFalse(service.isEncrypted(new byte[0]));
     }
 
     @Test
@@ -108,9 +106,9 @@ class SopsServiceTest {
     }
 
     private void assertDecrypted(SopsService service) throws IOException {
-        JsonNode decrypted = mapper.readTree(service.decrypt(encrypted));
+        byte[] decrypted = service.decrypt(encrypted);
 
-        assertEquals(TOKEN, decrypted.at("/cloud-deploy-sa-token/data/secret").asText());
+        assertEquals(TOKEN, mapper.readTree(decrypted).at("/cloud-deploy-sa-token/data/secret").asText());
         assertFalse(service.isEncrypted(decrypted));
     }
 
@@ -121,7 +119,7 @@ class SopsServiceTest {
         return service;
     }
 
-    private static void assumeSopsAvailable() {
+    static void assumeSopsAvailable() {
         boolean available;
         try {
             available = new ProcessBuilder("sops", "--version").redirectErrorStream(true)
