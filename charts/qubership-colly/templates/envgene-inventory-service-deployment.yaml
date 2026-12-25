@@ -64,11 +64,11 @@ spec:
                   key: gitToken-{{ .region }}
                   name: {{ $.Values.colly.envgeneInventoryService.serviceName }}-secret
             {{- end }}
-            {{- if .Values.colly.envgeneInventoryService.sopsAgeKeys }}
+            {{- if .Values.colly.envgeneInventoryService.agePrivateKey }}
             - name: COLLY_EIS_SOPS_AGE_KEYS
               valueFrom:
                 secretKeyRef:
-                  key: sopsAgeKeys
+                  key: agePrivateKey
                   name: {{ .Values.colly.envgeneInventoryService.serviceName }}-secret
             {{- end }}
             - name: COLLY_EIS_CRON_SCHEDULE
