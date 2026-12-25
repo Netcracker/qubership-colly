@@ -22,7 +22,7 @@ The Qubership Colly Helm chart provides a complete deployment solution for Kuber
 | `projectRepoUrl`           | Git URL of the project configuration repository                                                           | -                                                     |
 | `projectRepoGitToken`      | Git token for cloning the project repository (see [Git Token Configuration](#git-token-configuration))    | -                                                     |
 | `gitTokens`                | Per-region Git tokens for instance repositories (see [Git Token Configuration](#git-token-configuration)) | `[]`                                                  |
-| `sopsAgeKeys`              | List of age private keys for encrypted instance repositories (see [Encrypted Instance Repositories](#encrypted-instance-repositories)) | `[]` |
+| `agePrivateKey`            | age private key for encrypted instance repositories, or a list of keys during rotation (see [Encrypted Instance Repositories](#encrypted-instance-repositories)) | - |
 | `cronSchedule`             | Synchronization schedule (cron)                                                                           | `0 0/2 * * * ?`                                       |
 | `cloudCoreSupport`         | Enable Cloud Core integration                                                                             | `false`                                               |
 | `idp.url`                  | OIDC auth server URL                                                                                      | -                                                     |
@@ -425,11 +425,10 @@ text as the cluster token and lose access to the cluster.
    ```yaml
    colly:
      envgeneInventoryService:
-       sopsAgeKeys:
-         - <age private key>
+       agePrivateKey: <age private key>
    ```
 
-   The chart stores the keys in the Secret of the service. Without Helm, set `COLLY_EIS_SOPS_AGE_KEYS`
+   The chart stores the key in the Secret of the service. Without Helm, set `COLLY_EIS_SOPS_AGE_KEYS`
    (property `colly.eis.sops.age-keys`), one key per line.
 
 3. In the instance repository, add the public key of Colly to the recipients. In EnvGene it is the `PUBLIC_AGE_KEYS`
@@ -452,7 +451,16 @@ Files encrypted for `age1pq1...` recipients need a recent SOPS version: 3.13.3 w
 
 ### Key rotation
 
-1. Add the new private key to `sopsAgeKeys` next to the old one and redeploy.
+1. Pass both private keys in `agePrivateKey` as a list and redeploy:
+
+   ```yaml
+   colly:
+     envgeneInventoryService:
+       agePrivateKey:
+         - <old age private key>
+         - <new age private key>
+   ```
+
 2. Replace the old public key with the new one in the recipients and update the encrypted files.
 3. Remove the old private key and redeploy.
 
