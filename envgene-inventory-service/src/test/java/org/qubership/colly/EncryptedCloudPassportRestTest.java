@@ -41,7 +41,6 @@ class EncryptedCloudPassportRestTest {
     @Test
     @TestSecurity(user = "test")
     void sync_loadsClusterWithDecryptedToken() {
-        SopsServiceTest.assumeSopsAvailable();
         mockGitService.setCloneAction((url, dest) -> {
             FileUtils.copyDirectory(new File("src/test/resources/" + url), dest);
             File creds = new File(dest, "environments/test-cluster/cloud-passport/test-cluster-creds.yml");

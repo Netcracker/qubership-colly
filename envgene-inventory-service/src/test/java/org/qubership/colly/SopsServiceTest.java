@@ -14,10 +14,9 @@ import java.util.Optional;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Runs the real sops binary; the tests that need it are skipped when it is not on PATH.
+ * Runs the real sops binary.
  * The keys were generated for this test only, the file is encrypted for CLASSIC and POST_QUANTUM.
  */
 class SopsServiceTest {
@@ -46,7 +45,6 @@ class SopsServiceTest {
 
     @Test
     void decrypt_withAnyRecipientKey() throws IOException {
-        assumeSopsAvailable();
         for (String key : new String[]{CLASSIC, POST_QUANTUM}) {
             assertDecrypted(service(key));
         }
@@ -54,8 +52,6 @@ class SopsServiceTest {
 
     @Test
     void decrypt_withSeveralKeys_usesTheMatchingOne() throws IOException {
-        assumeSopsAvailable();
-
         assertDecrypted(service(NOT_A_RECIPIENT + "\n" + CLASSIC));
         assertDecrypted(service("# created: 2026-01-01\n" + CLASSIC + "\n\n" + NOT_A_RECIPIENT + "\n"));
     }
@@ -71,7 +67,6 @@ class SopsServiceTest {
 
     @Test
     void decrypt_withWrongKey_failsWithShortMessageWithoutKey() {
-        assumeSopsAvailable();
         SopsService service = service(NOT_A_RECIPIENT);
 
         SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service.decrypt(encrypted));
@@ -83,7 +78,6 @@ class SopsServiceTest {
 
     @Test
     void decrypt_malformedKey_isNotPrinted() {
-        assumeSopsAvailable();
         String malformed = CLASSIC.substring(0, CLASSIC.length() - 1) + "!";
         SopsService service = service(malformed);
 
@@ -95,7 +89,6 @@ class SopsServiceTest {
 
     @Test
     void decrypt_changedFile_fails() {
-        assumeSopsAvailable();
         byte[] changed = new String(encrypted, StandardCharsets.UTF_8)
                 .replaceFirst("type: secret", "type: changed").getBytes(StandardCharsets.UTF_8);
         SopsService service = service(CLASSIC);
@@ -117,19 +110,5 @@ class SopsServiceTest {
         service.ageKeys = Optional.ofNullable(keys);
         service.sopsBinary = "sops";
         return service;
-    }
-
-    static void assumeSopsAvailable() {
-        boolean available;
-        try {
-            available = new ProcessBuilder("sops", "--version").redirectErrorStream(true)
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0;
-        } catch (IOException e) {
-            available = false;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            available = false;
-        }
-        assumeTrue(available, "sops is not on PATH");
     }
 }
