@@ -1,6 +1,5 @@
 package org.qubership.colly;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -8,8 +7,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -37,21 +34,11 @@ import static org.mockito.Mockito.when;
  */
 class SopsServiceTest {
 
-    private static final Path ENCRYPTED_CREDS = Path.of("..", "tests", "integration", "fixtures", "inventory-service", "encrypted-instance",
-            "environments", "encrypted-cluster", "cloud-passport", "encrypted-cluster-creds.yml");
-
-    private byte[] encrypted;
-
-    @BeforeEach
-    void setUp() throws IOException {
-        encrypted = Files.readAllBytes(ENCRYPTED_CREDS);
-    }
-
     @Test
     void isEncrypted_byTopLevelSopsKey() throws IOException {
         SopsService service = service(null, processBuilder -> mockProcess(0, new byte[0], new byte[0]));
 
-        assertTrue(service.isEncrypted(encrypted));
+        assertTrue(service.isEncrypted("token: ENC[...]\nsops:\n  version: 3.13.3\n".getBytes(StandardCharsets.UTF_8)));
         assertFalse(service.isEncrypted("token:\n  data:\n    sops: value\n".getBytes(StandardCharsets.UTF_8)));
         assertFalse(service.isEncrypted(new byte[0]));
     }
@@ -60,7 +47,7 @@ class SopsServiceTest {
     void decrypt_withoutKey_namesTheProperty() {
         for (String keys : new String[]{null, "", " \n"}) {
             SopsService service = service(keys, processBuilder -> mockProcess(0, new byte[0], new byte[0]));
-            SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service.decrypt(encrypted));
+            SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service.decrypt(new byte[]{1}));
             assertThat(e.getMessage(), containsString("colly.eis.sops.age-keys"));
         }
     }
