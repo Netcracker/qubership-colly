@@ -41,6 +41,7 @@ The Qubership Colly Helm chart provides a complete deployment solution for Kuber
 | `image`            | Container image                         | `ghcr.io/netcracker/environment-operational-service:latest` |
 | `serviceName`      | Service name                            | `environment-operational-service`                           |
 | `cronSchedule`     | Cluster synchronization schedule (cron) | `0 0/1 * * * ?`                                             |
+| `configMapVersionsEnabled` | Load the versions ConfigMap to determine Clean Installation Date (set `false` to skip) | `true` |
 | `cloudCoreSupport` | Enable Cloud Core integration           | `false`                                                     |
 | `idp.url`          | OIDC auth server URL                    | -                                                           |
 | `idp.clientId`     | OIDC client ID                          | `environment-operational-service`                           |
@@ -297,6 +298,7 @@ curl -H "Authorization: Bearer $USER_TOKEN" http://localhost:8081/colly/v2/inven
 | `COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_MONITORING_<NAME>_QUERY`                  | Query that calculates metric for environment                 | -                                       |
 | `COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_CLUSTER_RESOURCE_LOADER_THREAD_POOL_SIZE` | Parallel processing threads                                  | 5                                       |
 | `COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_CONFIG_MAP_VERSIONS_NAME`                 | Name of the config map in namespace with installation status | `versions`                              |
+| `COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_CONFIG_MAP_VERSIONS_ENABLED`              | Load the versions config map to determine Clean Installation Date (set `false` to skip) | `true` |
 | `COLLY_ENVIRONMENT_OPERATIONAL_SERVICE_CONFIG_MAP_VERSIONS_DATA_FIELD_NAME`      | Data field name in config map with installed component info  | `solution-descriptors-summary`          |
 | `QUARKUS_REST_CLIENT_ENVGENE_INVENTORY_SERVICE_URL`                              | Inventory service URL                                        | `http://localhost:8081`                 |
 | `QUARKUS_OIDC_AUTH_SERVER_URL`                                                   | OIDC provider URL (e.g., Keycloak realm URL)                 | -                                       |
