@@ -48,7 +48,7 @@ class SopsServiceTest {
     }
 
     @Test
-    void isEncrypted_byTopLevelSopsKey() throws Exception {
+    void isEncrypted_byTopLevelSopsKey() throws IOException {
         SopsService service = service(null, processBuilder -> mockProcess(0, new byte[0], new byte[0]));
 
         assertTrue(service.isEncrypted(encrypted));
@@ -66,7 +66,7 @@ class SopsServiceTest {
     }
 
     @Test
-    void decrypt_writesInputPassesKeyInEnvironmentAndReturnsOutput() throws Exception {
+    void decrypt_writesInputPassesKeyInEnvironmentAndReturnsOutput() {
         ByteArrayOutputStream writtenInput = new ByteArrayOutputStream();
         Process process = mockProcess(0, "decrypted: yaml\n".getBytes(StandardCharsets.UTF_8), new byte[0]);
         when(process.getOutputStream()).thenReturn(writtenInput);
@@ -87,7 +87,7 @@ class SopsServiceTest {
     }
 
     @Test
-    void decrypt_nonZeroExitCode_reportsCollapsedStderr() throws Exception {
+    void decrypt_nonZeroExitCode_reportsCollapsedStderr() {
         String longRecipient = "age1" + "abcdefghijkl" + "x".repeat(100);
         String stderr = "  Error for " + longRecipient + "\n second line ";
         Process process = mockProcess(51, new byte[0], stderr.getBytes(StandardCharsets.UTF_8));
@@ -116,7 +116,7 @@ class SopsServiceTest {
     }
 
     @Test
-    void decrypt_timeout_reportsTimeoutAndDestroysProcess() throws Exception {
+    void decrypt_timeout_reportsTimeoutAndDestroysProcess() throws InterruptedException {
         Process process = mockProcess(0, new byte[0], new byte[0]);
         when(process.waitFor(anyLong(), any(TimeUnit.class))).thenReturn(false);
         SopsService service = service("key", processBuilder -> process);
@@ -128,7 +128,7 @@ class SopsServiceTest {
     }
 
     @Test
-    void decrypt_ignoresInputWriteFailureAndUsesProcessResult() throws Exception {
+    void decrypt_ignoresInputWriteFailureAndUsesProcessResult() {
         Process process = mockProcess(0, "result".getBytes(StandardCharsets.UTF_8), new byte[0]);
         when(process.getOutputStream()).thenReturn(new OutputStream() {
             @Override
@@ -144,7 +144,7 @@ class SopsServiceTest {
     }
 
     @Test
-    void decrypt_interrupted_restoresFlagAndWrapsException() throws Exception {
+    void decrypt_interrupted_restoresFlagAndWrapsException() throws InterruptedException {
         Process process = mockProcess(0, new byte[0], new byte[0]);
         when(process.waitFor(anyLong(), any(TimeUnit.class))).thenThrow(new InterruptedException("stop"));
         SopsService service = service("key", processBuilder -> process);
@@ -160,7 +160,7 @@ class SopsServiceTest {
         }
     }
 
-    private static Process mockProcess(int exitCode, byte[] stdout, byte[] stderr) throws IOException {
+    private static Process mockProcess(int exitCode, byte[] stdout, byte[] stderr) {
         Process process = mock(Process.class);
         when(process.getOutputStream()).thenReturn(new ByteArrayOutputStream());
         when(process.getInputStream()).thenReturn(new ByteArrayInputStream(stdout));

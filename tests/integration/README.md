@@ -18,7 +18,7 @@ HTTP and Docker; fixtures are mounted as Git repositories under `/git`.
    client object with the component's HTTP calls.
 2. Put tests and fixtures under that component; use `docker_stack.start_redis()` when the service
    needs Redis.
-3. In `.github/workflows/sonar-check.yml`, job `integration-tests`, build the component jar and
+3. In `.github/workflows/integration-tests.yaml`, job `integration-tests`, build the component jar and
    image next to `envgene-inventory-service` and pass its image name through an environment
    variable consumed by the fixture.
 4. Put any Python dependencies into `tests/integration/requirements.txt`.

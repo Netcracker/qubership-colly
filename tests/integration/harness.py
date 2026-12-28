@@ -183,7 +183,6 @@ class DockerStack:
         ready_timeout: int = 120,
         visible_name: str | None = None,
     ) -> RunningContainer:
-        run(["docker", "image", "inspect", image], timeout=30)
         suffix = uuid.uuid4().hex[:8]
         name = f"{self.prefix}-{visible_name or 'service'}-{suffix}"
         args = ["docker", "run", "-d", "--name", name, "--network", self.network]
