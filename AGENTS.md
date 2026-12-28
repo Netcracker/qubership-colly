@@ -29,6 +29,9 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
   broken creds) run against the built `envgene-inventory-service` image (`sops` comes from the image) plus Redis, with
   fixtures under `tests/integration/fixtures/`: `pytest -v tests/integration` with `INVENTORY_IMAGE=<image tag>` after
   building the image (see `tests/integration/README.md`). `SopsServiceTest` stays a unit test without the `sops` binary.
+- `EncryptedCloudPassportRestTest` uses the real `sops` and the same fixtures. `SopsTestResource` downloads the version set
+  in the Dockerfile to `~/.cache/colly-tests` on the first run, so nothing has to be installed. When `SOPS_VERSION`
+  changes, update the checksums for Windows, macOS and Linux arm64 in `SopsTestResource`.
 
 ```bash
 ./mvnw clean install                                      # build all modules, run all tests, install the artifacts
@@ -115,6 +118,7 @@ All paths below are relative to `envgene-inventory-service/src/main/java/org/qub
 |----------------------------------------|--------------------------------------------|
 | `org.qubership.InventoryServiceRestTest` | REST integration (`@QuarkusTest`, `@TestTransaction`) |
 | `org.qubership.EffectiveSetRestTest`   | Effective set REST integration             |
+| `EncryptedCloudPassportRestTest`       | SOPS-encrypted cloud passport, REST integration with the real `sops` |
 | `tests/integration/` (Python, pytest)  | Black-box tests against built images (inventory SOPS) |
 | `UpdateEnvironmentServiceTest`         | Git file writes (`@QuarkusComponentTest`)  |
 | `CloudPassportLoaderTest`, `GitServiceTest` | Loader unit tests                     |
