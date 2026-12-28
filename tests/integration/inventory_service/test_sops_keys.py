@@ -23,8 +23,8 @@ def assert_all_tokens_empty(clusters: dict[str, dict]) -> None:
         assert clusters[name]["token"] == "", f"{name}: token must be empty"
 
 
-def test_post_quantum_age_key_decrypts_cluster(stack_factory, age_keys):
-    stack = stack_factory(age_keys=age_keys["post_quantum"])
+def test_post_quantum_age_key_decrypts_cluster(inventory_service_factory, age_keys):
+    stack = inventory_service_factory(age_keys=age_keys["post_quantum"])
 
     stack.sync()
 
@@ -42,8 +42,8 @@ def test_post_quantum_age_key_decrypts_cluster(stack_factory, age_keys):
     ],
     ids=["two-keys", "comment-and-two-keys"],
 )
-def test_several_age_keys_use_the_matching_one(stack_factory, age_keys, compose_keys):
-    stack = stack_factory(age_keys=compose_keys(age_keys))
+def test_several_age_keys_use_the_matching_one(inventory_service_factory, age_keys, compose_keys):
+    stack = inventory_service_factory(age_keys=compose_keys(age_keys))
 
     stack.sync()
 
@@ -51,9 +51,9 @@ def test_several_age_keys_use_the_matching_one(stack_factory, age_keys, compose_
     assert "AGE-SECRET-KEY" not in stack.logs()
 
 
-def test_wrong_age_key_leaves_tokens_empty_and_is_not_logged(stack_factory, age_keys):
+def test_wrong_age_key_leaves_tokens_empty_and_is_not_logged(inventory_service_factory, age_keys):
     wrong_key = age_keys["not_a_recipient"]
-    stack = stack_factory(age_keys=wrong_key)
+    stack = inventory_service_factory(age_keys=wrong_key)
 
     stack.sync()
 
@@ -64,10 +64,10 @@ def test_wrong_age_key_leaves_tokens_empty_and_is_not_logged(stack_factory, age_
     assert wrong_key not in logs
 
 
-def test_malformed_age_key_leaves_tokens_empty_and_is_not_logged(stack_factory, age_keys):
+def test_malformed_age_key_leaves_tokens_empty_and_is_not_logged(inventory_service_factory, age_keys):
     classic_key = age_keys["classic"]
     malformed_key = classic_key[:-1] + "!"
-    stack = stack_factory(age_keys=malformed_key)
+    stack = inventory_service_factory(age_keys=malformed_key)
 
     stack.sync()
 

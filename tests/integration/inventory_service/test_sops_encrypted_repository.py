@@ -22,8 +22,8 @@ def assert_cluster_properties(cluster: dict, name: str) -> None:
     assert environment_names(cluster) == [environment]
 
 
-def test_decrypts_valid_cluster_and_loads_undecryptable_clusters_without_token(stack_factory):
-    stack = stack_factory()
+def test_decrypts_valid_cluster_and_loads_undecryptable_clusters_without_token(inventory_service_factory):
+    stack = inventory_service_factory()
 
     stack.sync()
     clusters = by_name(stack.cluster_infos())
@@ -46,8 +46,8 @@ def test_decrypts_valid_cluster_and_loads_undecryptable_clusters_without_token(s
     assert "AGE-SECRET-KEY" not in logs
 
 
-def test_without_age_key_loads_all_clusters_with_empty_tokens(stack_factory):
-    stack = stack_factory(age_keys=None)
+def test_without_age_key_loads_all_clusters_with_empty_tokens(inventory_service_factory):
+    stack = inventory_service_factory(age_keys=None)
 
     stack.sync()
     clusters = by_name(stack.cluster_infos())

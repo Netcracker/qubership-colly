@@ -33,11 +33,11 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit checks that do not run the sops binary. Real decryption, wrong or malformed keys
- * and changed files are covered by the functional tests in {@code tests/functional/}.
+ * and changed files are covered by the integration tests in {@code tests/integration/}.
  */
 class SopsServiceTest {
 
-    private static final Path ENCRYPTED_CREDS = Path.of("..", "tests", "functional", "fixtures", "encrypted-instance",
+    private static final Path ENCRYPTED_CREDS = Path.of("..", "tests", "integration", "fixtures", "inventory-service", "encrypted-instance",
             "environments", "encrypted-cluster", "cloud-passport", "encrypted-cluster-creds.yml");
 
     private byte[] encrypted;
