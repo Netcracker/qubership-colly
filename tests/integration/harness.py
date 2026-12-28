@@ -124,7 +124,7 @@ class RunningContainer:
 
     def stop(self) -> None:
         subprocess.run(
-            ["docker", "rm", "-f", self.name], capture_output=True, text=True, timeout=60
+            ["docker", "rm", "-f", "-v", self.name], capture_output=True, text=True, timeout=60
         )
 
 
