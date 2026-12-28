@@ -6,7 +6,6 @@ or whatever a service needs) and talks to it only through published HTTP ports a
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import socket
@@ -203,7 +202,6 @@ class DockerStack:
             args += ["-e", f"{key}={value}"]
         args.append(image)
 
-        run(args, timeout=120)
         base_url = None
         if published:
             port = next(
@@ -212,7 +210,9 @@ class DockerStack:
             )
             base_url = f"http://127.0.0.1:{port}"
         container = RunningContainer(name=name, base_url=base_url)
+        # Registered before the start: docker leaves a container behind when it cannot start it
         self._containers.append(container)
+        run(args, timeout=120)
         if ready_path:
             container.wait_ready(ready_path, timeout=ready_timeout)
         return container

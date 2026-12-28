@@ -61,3 +61,20 @@ def test_without_age_key_loads_all_clusters_with_empty_tokens(inventory_service_
     for name in CLUSTERS:
         assert f"Failed to decrypt creds of cluster {name}" in logs
     assert "no age private key is configured" in logs
+
+
+def test_cached_token_is_cleared_when_creds_can_no_longer_be_decrypted(inventory_service_factory):
+    with_key = inventory_service_factory()
+    before = by_name(with_key.cluster_infos())["encrypted-cluster"]
+    assert before["token"] == EXPECTED_TOKEN
+    # Its scheduled sync would write the decrypted token back to the shared Redis
+    with_key.stop()
+
+    without_key = inventory_service_factory(age_keys=None)
+    without_key.sync()
+    after = by_name(without_key.cluster_infos())["encrypted-cluster"]
+
+    assert after["token"] == ""
+    assert after["id"] == before["id"]
+    assert [env["id"] for env in after["environments"]] == [env["id"] for env in before["environments"]]
+    assert_cluster_properties(after, "encrypted-cluster")

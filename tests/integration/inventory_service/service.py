@@ -17,6 +17,9 @@ class InventoryService:
     def request(self, path: str, *, method: str = "GET") -> tuple[int, str]:
         return self.container.request(path, method=method)
 
+    def stop(self) -> None:
+        self.container.stop()
+
     def sync(self) -> None:
         status, body = self.request("/colly/v2/inventory-service/manual-sync", method="POST")
         assert status == 204, f"manual-sync failed: HTTP {status}\n{body}\nLogs:\n{self.logs()}"
