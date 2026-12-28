@@ -25,11 +25,10 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
 ```
 
 - Tests use Quarkus Dev Services for Redis → **Docker must be running**. Write-path tests also need `yq` on `PATH`.
-  `SopsServiceTest` needs `sops` 3.13.3 or newer on `PATH`; outside CI without `sops` its decryption tests are skipped,
-  in CI they fail (workflows install `sops` with `.github/actions/install-sops`).
-- Functional tests for SOPS-encrypted repositories run against the built `envgene-inventory-service` image
-  (`sops` comes from the image) plus Redis, with fixtures under `tests/functional/fixtures/`:
-  `pytest -v tests/functional` with `FUNCTIONAL_IMAGE=<image tag>` after building the image.
+- Functional tests for SOPS-encrypted repositories (real `sops` with keys, wrong/malformed keys, changed files and
+  broken creds) run against the built `envgene-inventory-service` image (`sops` comes from the image) plus Redis, with
+  fixtures under `tests/functional/fixtures/`: `pytest -v tests/functional` with `FUNCTIONAL_IMAGE=<image tag>` after
+  building the image. `SopsServiceTest` stays a unit test without the `sops` binary.
 
 ```bash
 ./mvnw clean install                                      # build all modules, run all tests, install the artifacts

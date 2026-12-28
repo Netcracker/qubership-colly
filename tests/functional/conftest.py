@@ -28,6 +28,10 @@ DEFAULT_IMAGE = "qubership-colly/envgene-inventory-service:functional"
 CLASSIC_AGE_KEY = (
     "AGE-SECRET-KEY-1CLHWD90XWV3L23WDYVJ5TSC3HU3MEAFJ5W75YTEHMHRAEP8LH2VSYZVP3J"  # gitleaks:allow
 )
+POST_QUANTUM_AGE_KEY = "AGE-SECRET-KEY-PQ-1JAUL2XLZRXFE4WSSNSNSPCQGPHEMFSU2DTGAK6NKN7Q73WFSZX8QCV3JJG"  # gitleaks:allow
+NOT_A_RECIPIENT_AGE_KEY = (
+    "AGE-SECRET-KEY-1KY72ZVJ4RC0KT3XYQWRLLC0T5F7Z0SMWNNNFVP3AQ8VGW4CSF6KQGV0VUJ"  # gitleaks:allow
+)
 
 
 def run(command: list[str], *, timeout: int = 120) -> subprocess.CompletedProcess:
@@ -148,7 +152,7 @@ class RunningStack:
         remove_tree(self.work_dir)
 
 
-def start_stack(*, with_age_key: bool, image: str) -> RunningStack:
+def start_stack(*, age_keys: str | None, image: str) -> RunningStack:
     run(["docker", "image", "inspect", image], timeout=30)
     suffix = uuid.uuid4().hex[:8]
     network = f"colly-functional-{suffix}"
@@ -215,8 +219,8 @@ def start_stack(*, with_age_key: bool, image: str) -> RunningStack:
             "-e",
             "COLLY_EIS_PROJECT_REPO_URL=file:///git/project.git",
         ]
-        if with_age_key:
-            env_args += ["-e", f"COLLY_EIS_SOPS_AGE_KEYS={CLASSIC_AGE_KEY}"]
+        if age_keys is not None:
+            env_args += ["-e", f"COLLY_EIS_SOPS_AGE_KEYS={age_keys}"]
         run(
             [
                 "docker",
@@ -249,12 +253,21 @@ def start_stack(*, with_age_key: bool, image: str) -> RunningStack:
 
 
 @pytest.fixture
+def age_keys():
+    return {
+        "classic": CLASSIC_AGE_KEY,
+        "post_quantum": POST_QUANTUM_AGE_KEY,
+        "not_a_recipient": NOT_A_RECIPIENT_AGE_KEY,
+    }
+
+
+@pytest.fixture
 def stack_factory():
     image = os.environ.get("FUNCTIONAL_IMAGE", DEFAULT_IMAGE)
     started: list[RunningStack] = []
 
-    def factory(*, with_age_key: bool = True) -> RunningStack:
-        stack = start_stack(with_age_key=with_age_key, image=image)
+    def factory(*, age_keys: str | None = CLASSIC_AGE_KEY) -> RunningStack:
+        stack = start_stack(age_keys=age_keys, image=image)
         started.append(stack)
         return stack
 
