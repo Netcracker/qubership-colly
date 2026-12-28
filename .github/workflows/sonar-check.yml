@@ -28,3 +28,41 @@ jobs:
             -Dsonar.cpd.exclusions=**/RequestTraceFilter.java
           maven-token: ${{ secrets.GITHUB_TOKEN }}
           sonar-token: ${{ secrets.SONAR_TOKEN }}
+
+  sops-functional:
+    name: "SOPS functional tests (built image)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build jar
+        working-directory: envgene-inventory-service
+        run: mvn -B -DskipTests package
+
+      - name: Build image
+        working-directory: envgene-inventory-service
+        run: docker build -t qubership-colly/envgene-inventory-service:functional .
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tests/functional/requirements.txt
+
+      - name: Install pytest
+        run: pip install -r tests/functional/requirements.txt
+
+      - name: Run functional tests
+        env:
+          FUNCTIONAL_IMAGE: qubership-colly/envgene-inventory-service:functional
+        run: pytest -v tests/functional
