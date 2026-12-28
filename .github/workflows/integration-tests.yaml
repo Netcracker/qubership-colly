@@ -1,0 +1,58 @@
+name: Integration Tests on Built Images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'envgene-inventory-service/**'
+      - 'tests/integration/**'
+      - '.github/workflows/integration-tests.yaml'
+  pull_request:
+    paths:
+      - 'envgene-inventory-service/**'
+      - 'tests/integration/**'
+      - '.github/workflows/integration-tests.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration-tests:
+    name: "Integration tests (built images)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Add the jar/image build of another component here when a new integration suite needs it.
+      - name: Build envgene-inventory-service jar
+        working-directory: envgene-inventory-service
+        run: mvn -B -DskipTests package
+
+      - name: Build envgene-inventory-service image
+        working-directory: envgene-inventory-service
+        run: docker build -t qubership-colly/envgene-inventory-service:integration .
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tests/integration/requirements.txt
+
+      - name: Install pytest
+        run: pip install -r tests/integration/requirements.txt
+
+      - name: Run integration tests
+        env:
+          INVENTORY_IMAGE: qubership-colly/envgene-inventory-service:integration
+        run: pytest -v tests/integration

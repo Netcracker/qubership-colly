@@ -294,6 +294,41 @@ class ClusterResourcesLoaderTest {
     }
 
     @Test
+    void empty_token_keeps_loaded_data_and_does_not_stop_loading() {
+        // envgene-inventory-service returns an empty token if the creds of the cluster cannot be decrypted
+        wiremock.register(WireMock.get(WireMock.urlPathMatching("/api/v1/(namespaces|nodes).*"))
+                .willReturn(WireMock.aResponse().withStatus(401)));
+        mockKubernetesApi("/api/v1/namespaces", "{\"items\":[{\"metadata\":{\"name\":\"" + NAMESPACE_NAME + "\"}}]}");
+        mockKubernetesApi("/api/v1/nodes", "{\"items\":[{\"metadata\":{\"name\":\"node\"}}]}");
+        mockKubernetesApi("/api/v1/namespaces/" + NAMESPACE_NAME + "/configmaps", "{\"items\":[]}");
+        CloudPassportEnvironment env = createEnvForTests(ENV_1, List.of(new CloudPassportNamespace(NAMESPACE_NAME, NAMESPACE_NAME)));
+        CloudPassportEnvironment newEnv = createEnvForTests("env-new", List.of());
+
+        clusterResourcesLoader.loadClusterResources(clusterWithToken("valid-token", Set.of(env)));
+        Cluster loaded = clusterRepository.findByName(CLUSTER_NAME);
+        assertThat(loaded.getNumberOfNodes(), equalTo(1));
+        assertThat(loaded.getLastSuccessfulSyncAt(), notNullValue());
+
+        clusterResourcesLoader.loadClusterResources(clusterWithToken("", Set.of(env, newEnv)));
+
+        Cluster cluster = clusterRepository.findByName(CLUSTER_NAME);
+        assertThat(cluster.getNumberOfNodes(), equalTo(1));
+        assertThat(cluster.getLastSuccessfulSyncAt(), equalTo(loaded.getLastSuccessfulSyncAt()));
+        assertThat(cluster.getEnvironmentIds(), containsInAnyOrder(ENV_1, "env-new"));
+        assertThat(namespaceRepository.findByClusterId(CLUSTER_ID), contains(hasProperty("existsInK8s", equalTo(true))));
+    }
+
+    private ClusterInfo clusterWithToken(String token, Set<CloudPassportEnvironment> environments) {
+        return new ClusterInfo(CLUSTER_ID, CLUSTER_NAME, token, "http://localhost:" + port, "example.com", environments, null, null);
+    }
+
+    private void mockKubernetesApi(String path, String body) {
+        wiremock.register(WireMock.get(WireMock.urlPathEqualTo(path))
+                .withHeader("Authorization", WireMock.equalTo("Bearer valid-token"))
+                .willReturn(WireMock.okJson(body)));
+    }
+
+    @Test
     void config_map_failure_in_one_namespace_does_not_abort_rest_of_cluster() throws ApiException {
         ClusterInfo clusterInfo = new ClusterInfo(CLUSTER_ID, CLUSTER_NAME, "42", "https://api.example.com",
                 "example.com", Set.of(

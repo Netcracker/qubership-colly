@@ -39,7 +39,6 @@ import static org.hamcrest.Matchers.*;
 import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
-import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -762,12 +761,10 @@ class CloudPassportLoaderTest {
         }
     }
 
-    private static final String CLUSTER_CREDS = CLUSTER_DIR + "cloud-passport/test-cluster-creds.yml";
-
     @Test
     @TestConfigProperty(key = "colly.eis.cloud.passport.folder", value = "target/test-cloud-passport-folder")
     void encryptedCreds_areDecryptedInMemory() throws IOException {
-        useEncryptedCreds();
+        when(sopsService.isEncrypted(any())).thenReturn(true);
         when(sopsService.decrypt(any())).thenReturn("""
                 cloud-deploy-sa-token:
                   type: secret
@@ -783,13 +780,15 @@ class CloudPassportLoaderTest {
         assertThat(result.failedProjectIds(), empty());
         assertThat(result.cloudPassports().stream().map(CloudPassport::token).toList(), contains("decrypted-token"));
         Path clone = Path.of(CLONE_ROOT + CloudPassportLoader.repositoryFolderName(project, "gitrepo_with_cloudpassports"));
-        assertThat(Files.readString(clone.resolve(CLUSTER_CREDS)), is(Files.readString(ENCRYPTED_CREDS)));
+        String creds = CLUSTER_DIR + "cloud-passport/test-cluster-creds.yml";
+        assertThat(Files.readString(clone.resolve(creds)),
+                is(Files.readString(Path.of("src/test/resources/gitrepo_with_cloudpassports", creds))));
     }
 
     @Test
     @TestConfigProperty(key = "colly.eis.cloud.passport.folder", value = "target/test-cloud-passport-folder")
     void encryptedCreds_notDecrypted_leaveTokenEmpty_andLoadTheRest() throws IOException {
-        useEncryptedCreds();
+        when(sopsService.isEncrypted(any())).thenReturn(true);
         when(sopsService.decrypt(any())).thenThrow(new SopsDecryptionException("wrong key"));
         Project broken = new Project("broken", "encrypted-wrong-key",
                 List.of(new InstanceRepository("gitrepo_with_cloudpassports", "main", "42", "cn")),
@@ -807,15 +806,6 @@ class CloudPassportLoaderTest {
         assertThat(withoutToken.token(), is(""));
         assertThat(withoutToken.dashboardUrl(), is("https://dashboard.example.com"));
         assertThat(withoutToken.environments(), not(empty()));
-    }
-
-    private static final Path ENCRYPTED_CREDS = Path.of("src/test/resources/sops/encrypted-creds.yml");
-
-    private void useEncryptedCreds() throws IOException {
-        byte[] encrypted = Files.readAllBytes(ENCRYPTED_CREDS);
-        when(sopsService.isEncrypted(aryEq(encrypted))).thenReturn(true);
-        changeClone("gitrepo_with_cloudpassports",
-                dest -> FileUtils.copyFile(ENCRYPTED_CREDS.toFile(), new File(dest, CLUSTER_CREDS)));
     }
 
     @FunctionalInterface
