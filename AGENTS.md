@@ -25,8 +25,11 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
 ```
 
 - Tests use Quarkus Dev Services for Redis → **Docker must be running**. Write-path tests also need `yq` on `PATH`.
-  `SopsServiceTest` and `EncryptedCloudPassportRestTest` need `sops` 3.13.3 or newer on `PATH`; without `sops` their
-  decryption tests are skipped.
+  `SopsServiceTest` needs `sops` 3.13.3 or newer on `PATH`; outside CI without `sops` its decryption tests are skipped,
+  in CI they fail (workflows install `sops` with `.github/actions/install-sops`).
+- Functional tests for SOPS-encrypted repositories run against the built `envgene-inventory-service` image
+  (`sops` comes from the image) plus Redis, with fixtures under `tests/functional/fixtures/`:
+  `pytest -v tests/functional` with `FUNCTIONAL_IMAGE=<image tag>` after building the image.
 
 ```bash
 ./mvnw clean install                                      # build all modules, run all tests, install the artifacts
@@ -113,7 +116,7 @@ All paths below are relative to `envgene-inventory-service/src/main/java/org/qub
 |----------------------------------------|--------------------------------------------|
 | `org.qubership.InventoryServiceRestTest` | REST integration (`@QuarkusTest`, `@TestTransaction`) |
 | `org.qubership.EffectiveSetRestTest`   | Effective set REST integration             |
-| `EncryptedCloudPassportRestTest`       | SOPS-encrypted cloud passport, REST integration |
+| `tests/functional/` (Python, pytest)   | SOPS-encrypted cloud passport against the built image |
 | `UpdateEnvironmentServiceTest`         | Git file writes (`@QuarkusComponentTest`)  |
 | `CloudPassportLoaderTest`, `GitServiceTest` | Loader unit tests                     |
 

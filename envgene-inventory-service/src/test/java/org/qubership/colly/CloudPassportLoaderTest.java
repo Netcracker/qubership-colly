@@ -809,7 +809,8 @@ class CloudPassportLoaderTest {
         assertThat(withoutToken.environments(), not(empty()));
     }
 
-    private static final Path ENCRYPTED_CREDS = Path.of("src/test/resources/sops/encrypted-creds.yml");
+    private static final Path ENCRYPTED_CREDS = Path.of("..", "tests", "functional", "fixtures", "encrypted-instance",
+            "environments", "encrypted-cluster", "cloud-passport", "encrypted-cluster-creds.yml");
 
     private void useEncryptedCreds() throws IOException {
         byte[] encrypted = Files.readAllBytes(ENCRYPTED_CREDS);

@@ -28,6 +28,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Install sops
+        if: matrix.component == 'envgene-inventory-service'
+        uses: ./.github/actions/install-sops
       - name: Check Docker version
         run: docker version
       - name: Build java

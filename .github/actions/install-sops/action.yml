@@ -1,0 +1,19 @@
+name: Install sops
+description: Installs the sops binary pinned in envgene-inventory-service/Dockerfile on the runner PATH
+
+# Java tests that run the real sops binary (SopsServiceTest) need it on PATH.
+# Functional tests against the built image do not use this action: sops is already in the image.
+runs:
+  using: composite
+  steps:
+    - name: Install sops
+      shell: bash
+      run: |
+        set -euo pipefail
+        dockerfile=envgene-inventory-service/Dockerfile
+        version="$(sed -n 's/^ARG SOPS_VERSION=//p' "$dockerfile")"
+        sha256="$(sed -n 's/^ARG SOPS_SHA256=//p' "$dockerfile")"
+        curl -fsSL -o "$RUNNER_TEMP/sops" "https://github.com/getsops/sops/releases/download/${version}/sops-${version}.linux.amd64"
+        echo "${sha256}  $RUNNER_TEMP/sops" | sha256sum -c -
+        sudo install -m 755 "$RUNNER_TEMP/sops" /usr/local/bin/sops
+        sops --version

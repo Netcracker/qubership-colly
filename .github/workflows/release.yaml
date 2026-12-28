@@ -55,6 +55,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Install sops
+        if: matrix.component == 'envgene-inventory-service'
+        uses: ./.github/actions/install-sops
       - name: Build java
         uses: netcracker/qubership-workflow-hub/actions/maven-snapshot-deploy@main
         with:
@@ -105,6 +108,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Install sops
+        if: matrix.component == 'envgene-inventory-service'
+        uses: ./.github/actions/install-sops
       - name: Build java
         uses: netcracker/qubership-workflow-hub/actions/maven-snapshot-deploy@main
         with:

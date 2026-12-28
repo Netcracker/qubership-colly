@@ -17,8 +17,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Runs the real sops binary; the tests that need it are skipped when it is not on PATH.
- * The keys were generated for this test only, the file is encrypted for CLASSIC and POST_QUANTUM.
+ * Runs the real sops binary; outside CI the tests that need it are skipped when it is not on PATH,
+ * in CI they fail because the workflow has to install sops. The keys were generated for this test only,
+ * the file is encrypted for CLASSIC and POST_QUANTUM and is shared with the functional container tests.
  */
 class SopsServiceTest {
 
@@ -26,13 +27,15 @@ class SopsServiceTest {
     private static final String POST_QUANTUM = "AGE-SECRET-KEY-PQ-1JAUL2XLZRXFE4WSSNSNSPCQGPHEMFSU2DTGAK6NKN7Q73WFSZX8QCV3JJG"; // gitleaks:allow
     private static final String NOT_A_RECIPIENT = "AGE-SECRET-KEY-1KY72ZVJ4RC0KT3XYQWRLLC0T5F7Z0SMWNNNFVP3AQ8VGW4CSF6KQGV0VUJ"; // gitleaks:allow
     private static final String TOKEN = "some_token_for_test_cluster";
+    private static final Path ENCRYPTED_CREDS = Path.of("..", "tests", "functional", "fixtures", "encrypted-instance",
+            "environments", "encrypted-cluster", "cloud-passport", "encrypted-cluster-creds.yml");
 
     private final ObjectMapper mapper = new ObjectMapper(new YAMLFactory());
     private byte[] encrypted;
 
     @BeforeEach
     void setUp() throws IOException {
-        encrypted = Files.readAllBytes(Path.of("src/test/resources/sops/encrypted-creds.yml"));
+        encrypted = Files.readAllBytes(ENCRYPTED_CREDS);
     }
 
     @Test
@@ -130,6 +133,10 @@ class SopsServiceTest {
             Thread.currentThread().interrupt();
             available = false;
         }
-        assumeTrue(available, "sops is not on PATH");
+        if (System.getenv("CI") != null) {
+            assertTrue(available, "sops is not on PATH in CI; check that the workflow uses .github/actions/install-sops");
+        } else {
+            assumeTrue(available, "sops is not on PATH");
+        }
     }
 }
