@@ -1,0 +1,10 @@
+customerName: Encrypted fixtures
+name: encrypted
+type: project
+clusterPlatform: k8s
+repositories:
+  - type: envgeneInstance
+    url: file:///git/encrypted-instance.git
+    token: unused
+    branch: main
+    region: cn
