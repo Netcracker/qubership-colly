@@ -45,3 +45,7 @@ src/test/resources/temp_cloud_passports/
 /.quarkus/cli/plugins/
 # TLS Certificates
 .certs/
+
+# Python
+__pycache__/
+.pytest_cache/
