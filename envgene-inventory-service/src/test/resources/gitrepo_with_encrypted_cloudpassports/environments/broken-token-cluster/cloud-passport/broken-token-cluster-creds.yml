@@ -1,7 +1,7 @@
 cloud-deploy-sa-token:
-    type: changed
+    type: secret
     data:
-        secret: ENC[AES256_GCM,data:NoPjzIxX6Q7+ZxN5SKkibs1qyxd48qGXK4/i,iv:U+soX/m1ThPhCCm0p7H7h0ojnEf4Omuiv3n+FtBxdrM=,tag:V0A+jV3/u3wiOai5bTe1cg==,type:str]
+        secret: ENC[AES256_GCM,data:AAAAzIxX6Q7+ZxN5SKkibs1qyxd48qGXK4/i,iv:U+soX/m1ThPhCCm0p7H7h0ojnEf4Omuiv3n+FtBxdrM=,tag:V0A+jV3/u3wiOai5bTe1cg==,type:str]
 cmdb:
     type: usernamePassword
     data:

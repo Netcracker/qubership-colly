@@ -1,3 +1,0 @@
-inventory:
-  environmentName: "env-broken"
-  description: "Environment of the cluster with broken encrypted creds"

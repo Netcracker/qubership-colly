@@ -64,7 +64,7 @@ public class SopsService {
 
         Process process;
         try {
-            process = startProcess(processBuilder);
+            process = processBuilder.start();
         } catch (IOException e) {
             throw new SopsDecryptionException("cannot run sops: " + e.getMessage(), e);
         }
@@ -87,10 +87,6 @@ public class SopsService {
         } finally {
             process.destroyForcibly();
         }
-    }
-
-    Process startProcess(ProcessBuilder processBuilder) throws IOException {
-        return processBuilder.start();
     }
 
     private static void writeInput(Process process, byte[] input) {

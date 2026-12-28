@@ -1,3 +1,0 @@
-inventory:
-  environmentName: "env-changed"
-  description: "Environment of the cluster with changed encrypted creds"

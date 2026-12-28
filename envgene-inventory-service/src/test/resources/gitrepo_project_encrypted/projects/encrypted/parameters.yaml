@@ -1,10 +1,10 @@
-customerName: Encrypted fixtures
+customerName: Solar System
 name: encrypted
 type: project
 clusterPlatform: k8s
 repositories:
   - type: envgeneInstance
-    url: file:///git/encrypted-instance.git
-    token: unused
+    url: gitrepo_with_encrypted_cloudpassports
+    token: encrypted-envgene-token
     branch: main
     region: cn

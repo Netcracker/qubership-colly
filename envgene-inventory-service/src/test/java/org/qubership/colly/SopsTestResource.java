@@ -46,7 +46,7 @@ public class SopsTestResource implements QuarkusTestResourceLifecycleManager {
         // The binary stays in the cache for the next run
     }
 
-    private static Path sopsBinary() throws IOException {
+    static Path sopsBinary() throws IOException {
         String dockerfile = Files.readString(Path.of("Dockerfile"));
         String version = dockerfileArg(dockerfile, "SOPS_VERSION");
         String platform = platform();
