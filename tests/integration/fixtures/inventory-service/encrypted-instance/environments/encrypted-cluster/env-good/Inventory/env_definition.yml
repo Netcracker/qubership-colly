@@ -1,3 +1,0 @@
-inventory:
-  environmentName: "env-good"
-  description: "Environment of the cluster with valid encrypted creds"

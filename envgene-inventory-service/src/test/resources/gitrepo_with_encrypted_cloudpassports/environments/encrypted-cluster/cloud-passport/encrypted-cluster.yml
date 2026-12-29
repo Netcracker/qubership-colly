@@ -1,4 +1,3 @@
----
 version: 1.5
 cloud:
   CLOUD_API_HOST: encrypted-cluster.example.com
@@ -6,8 +5,3 @@ cloud:
   CLOUD_DEPLOY_TOKEN: cloud-deploy-sa-token
   CLOUD_PUBLIC_HOST: encrypted-cluster.example.com
   CLOUD_PROTOCOL: https
-  CLOUD_DASHBOARD_URL: https://dashboard.example.com
-  CMDB_URL: https://deployer.example.com
-  REGION: cn
-cse:
-  MONITORING_EXT_MONITORING_QUERY_URL: http://encrypted-cluster-monitoring:8428
