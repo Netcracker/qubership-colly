@@ -2,6 +2,9 @@
 CLOUD_PUBLIC_HOST: fff
 NAMESPACE: qubership-colly
 MANAGED_BY: Helm
+# M2M authentication mode: legacy (Keycloak client credentials) | hybrid
+# (ServiceAccount token, Keycloak on 401) | k8s (ServiceAccount token only).
+M2M_AUTH_MODE: legacy
 colly:
   global:
   envgeneInventoryService:

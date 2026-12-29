@@ -174,6 +174,20 @@ The project includes automated setup scripts for configuring Keycloak clients:
 
 For detailed configuration options including application properties, environment variables, Helm chart parameters, and deployment examples, see [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
+### M2M Authentication
+
+The Helm chart takes `M2M_AUTH_MODE` (`legacy` by default, `hybrid`, `k8s`). It sets
+the token that `environment-operational-service` sends to `envgene-inventory-service`
+when it calls it as itself, i.e. at startup and in the scheduled sync (a call made while
+serving a user request carries the user's token). `legacy` uses the Keycloak
+client-credentials flow.
+`hybrid` sends the pod's projected ServiceAccount token (audience `netcracker`); after
+the first `401` to it, later calls use the Keycloak token until the service restarts
+(the failed call is not repeated, the next scheduled sync runs a minute later). `k8s` sends the
+ServiceAccount token only. Hybrid and k8s render a dedicated ServiceAccount and the
+projected token volume. Enable `k8s` only when `envgene-inventory-service` accepts
+ServiceAccount tokens.
+
 ### Project Git Repository
 
 Qubership Colly uses a Project Git Repository to manage project configurations, instance repositories, and deployment pipelines. Each project is defined by a `parameters.yaml` file containing:
