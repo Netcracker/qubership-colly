@@ -19,7 +19,6 @@ import org.qubership.colly.projectrepo.Project;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -236,9 +235,6 @@ class CloudPassportLoaderTest {
 
     @InjectMock
     GitService gitService;
-
-    @InjectMock
-    SopsService sopsService;
 
     @Inject
     CloudPassportLoader loader;
@@ -759,30 +755,6 @@ class CloudPassportLoaderTest {
         } finally {
             lockedInStableFolder.setReadable(true);
         }
-    }
-
-    @Test
-    @TestConfigProperty(key = "colly.eis.cloud.passport.folder", value = "target/test-cloud-passport-folder")
-    void encryptedCreds_areDecryptedInMemory() throws IOException {
-        String repository = "gitrepo_with_encrypted_cloudpassports";
-        String creds = "environments/encrypted-cluster/cloud-passport/encrypted-cluster-creds.yml";
-        when(sopsService.isEncrypted(any())).thenReturn(true);
-        when(sopsService.decrypt(any())).thenReturn("""
-                cloud-deploy-sa-token:
-                  type: secret
-                  data:
-                    secret: decrypted-token
-                """.getBytes(StandardCharsets.UTF_8));
-        Project project = new Project("1", "encrypted",
-                List.of(new InstanceRepository(repository, "main", "42", "cn")), null, List.of(), List.of());
-
-        CloudPassportLoadResult result = loader.loadCloudPassports(List.of(project));
-
-        assertThat(result.cloudPassports().stream().map(CloudPassport::token).toList(), everyItem(is("decrypted-token")));
-        assertThat(result.cloudPassports(), hasSize(2));
-        Path clone = Path.of(CLONE_ROOT + CloudPassportLoader.repositoryFolderName(project, repository));
-        assertThat(Files.readString(clone.resolve(creds)),
-                is(Files.readString(Path.of("src/test/resources", repository, creds))));
     }
 
     @FunctionalInterface

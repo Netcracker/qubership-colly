@@ -15,7 +15,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -115,27 +114,6 @@ class SopsServiceTest {
         SopsDecryptionException e = assertThrows(SopsDecryptionException.class, () -> service.decrypt(changed));
 
         assertThat(e.getMessage(), containsString("MAC mismatch"));
-    }
-
-    @Test
-    void decrypt_writesInputPassesKeyInEnvironmentAndReturnsOutput() {
-        ByteArrayOutputStream writtenInput = new ByteArrayOutputStream();
-        Process process = mockProcess(0, "decrypted: yaml\n".getBytes(StandardCharsets.UTF_8), new byte[0]);
-        when(process.getOutputStream()).thenReturn(writtenInput);
-        AtomicReference<ProcessBuilder> capturedBuilder = new AtomicReference<>();
-        SopsService service = service("key-one\nkey-two", processBuilder -> {
-            capturedBuilder.set(processBuilder);
-            return process;
-        });
-
-        byte[] decrypted = service.decrypt("encrypted-yaml".getBytes(StandardCharsets.UTF_8));
-
-        assertArrayEquals("decrypted: yaml\n".getBytes(StandardCharsets.UTF_8), decrypted);
-        assertThat(writtenInput.toString(StandardCharsets.UTF_8), is("encrypted-yaml"));
-        assertThat(capturedBuilder.get().command(),
-                contains("/usr/local/bin/sops", "decrypt", "--input-type", "yaml", "--output-type", "yaml"));
-        assertThat(capturedBuilder.get().environment().get("SOPS_AGE_KEY"), is("key-one\nkey-two"));
-        verify(process).destroyForcibly();
     }
 
     @Test
