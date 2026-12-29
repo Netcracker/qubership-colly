@@ -2,6 +2,13 @@ apiVersion: v1
 entries:
   qubership-colly:
   - apiVersion: v2
+    created: "2026-12-29T13:06:23.160837486Z"
+    digest: 42bcf8af85e18ac9ed37b2cd499250f08aaec869a789ae84a0ceb93ff02e196e
+    name: qubership-colly
+    urls:
+    - https://github.com/Netcracker/qubership-colly/releases/download/v5.11.1/qubership-colly-5.11.1.tgz
+    version: 5.11.1
+  - apiVersion: v2
     created: "2026-12-28T06:43:41.204969751Z"
     digest: a067e7100ebb4eee11b7b6a63bee36f56aaf55034fe7d17cd51cfbecb5af9f89
     name: qubership-colly
@@ -393,4 +400,4 @@ entries:
     urls:
     - https://github.com/Netcracker/qubership-colly/releases/download/qubership-colly-1.7.1/qubership-colly-1.7.1.tgz
     version: 1.7.1
-generated: "2026-12-28T06:43:41.205207958Z"
+generated: "2026-12-29T13:06:23.160966329Z"
