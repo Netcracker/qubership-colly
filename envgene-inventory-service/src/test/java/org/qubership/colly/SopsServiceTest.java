@@ -42,8 +42,8 @@ class SopsServiceTest {
     private byte[] encrypted;
 
     @BeforeAll
-    static void prepareSops() throws IOException {
-        sopsBinary = SopsTestResource.sopsBinary().toString();
+    static void prepareSops() {
+        sopsBinary = SopsTestResource.sopsBinary();
     }
 
     @BeforeEach

@@ -25,9 +25,11 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
 ```
 
 - Tests use Quarkus Dev Services for Redis → **Docker must be running**. Write-path tests also need `yq` on `PATH`.
-- `SopsServiceTest` and `EncryptedCloudPassportRestTest` run the real `sops`. `SopsTestResource` downloads the version set
-  in the Dockerfile to `~/.cache/colly-tests` on the first run, so nothing has to be installed. When `SOPS_VERSION`
-  changes, update the checksums for Windows, macOS and Linux arm64 in `SopsTestResource`.
+- Maven downloads `sops` for the image to `target/tools` in `generate-resources` and checks its checksum
+  (`envgene-inventory-service/pom.xml`). Run `mvn package` before `docker build`.
+- `SopsServiceTest` and `EncryptedCloudPassportRestTest` run this `sops`, on Windows, macOS and Linux arm64 the one that a
+  profile downloads. Before running them from an IDE after `mvn clean`, run `mvn generate-resources`. When `sops.version`
+  changes, update the checksums in the profiles too.
 
 ```bash
 ./mvnw clean install                                      # build all modules, run all tests, install the artifacts
