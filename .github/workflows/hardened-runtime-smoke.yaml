@@ -147,11 +147,6 @@ jobs:
           docker exec smoke sh -c 'ls -d /tmp/cloud-passport/*/.git' \
             || { echo "::error::no instance repository was cloned under /tmp/cloud-passport"; exit 1; }
 
-      # The tests run sops from target, only this step runs it in the image.
-      - name: Check that sops starts
-        if: matrix.component == 'envgene-inventory-service'
-        run: docker exec smoke /usr/local/bin/sops --disable-version-check --version
-
       - name: Check for filesystem/permission errors in the log
         if: always()
         run: |

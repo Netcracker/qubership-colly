@@ -1,6 +1,7 @@
 package org.qubership.colly;
 
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
+import org.apache.commons.lang3.SystemUtils;
 
 import java.io.File;
 import java.util.Map;
@@ -21,8 +22,7 @@ public class SopsTestResource implements QuarkusTestResourceLifecycleManager {
     }
 
     static String sopsBinary() {
-        File host = new File("target/tools/host/sops");
-        File binary = host.isFile() ? host : new File("target/tools/linux-amd64/sops");
+        File binary = new File("target/tools/" + (SystemUtils.IS_OS_WINDOWS ? "windows-amd64" : "linux-amd64") + "/sops");
         if (!binary.isFile() || !binary.setExecutable(true)) {
             throw new IllegalStateException("Cannot use " + binary.getAbsolutePath() + ", run mvn generate-resources");
         }
