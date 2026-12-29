@@ -77,7 +77,7 @@
 #   accessed directly. (example: "foo.example.com,bar.example.com")
 #
 ###
-FROM ghcr.io/netcracker/qubership-java-base:21-alpine-2.5.13
+FROM ghcr.io/netcracker/qubership-java-base:21-alpine-2.6.3
 
 ENV LANGUAGE='en_US:en'
 
@@ -89,8 +89,8 @@ ENV HOME=/tmp
 # Install yq as root, then switch back to non-root user
 USER root
 # curl is already present in the base image — no extra apk packages (avoids pulling GNU wget + pcre2 into the image)
-ARG YQ_VERSION=v4.54.3
-ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+ARG YQ_VERSION=v4.55.1
+ARG YQ_SHA256=6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
 RUN curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" && \
     echo "${YQ_SHA256}  /usr/local/bin/yq" | sha256sum -c - && \
     chmod +x /usr/local/bin/yq
