@@ -25,6 +25,11 @@ Design docs: `docs/design/` — read the relevant one before changing a feature 
 ```
 
 - Tests use Quarkus Dev Services for Redis → **Docker must be running**. Write-path tests also need `yq` on `PATH`.
+- Maven downloads `sops` for the image to `target/tools` in `generate-resources` and checks its checksum
+  (`envgene-inventory-service/pom.xml`). Run `mvn package` before `docker build`.
+- `SopsServiceTest` and `EncryptedCloudPassportRestTest` run this `sops`, on Windows the one that the `sops-windows`
+  profile downloads. Before running them from an IDE after `mvn clean`, run `mvn generate-resources`. When `sops.version`
+  changes, update the checksum in the profile too.
 
 ```bash
 ./mvnw clean install                                      # build all modules, run all tests, install the artifacts
@@ -103,6 +108,7 @@ All paths below are relative to `envgene-inventory-service/src/main/java/org/qub
 | `UpdateEnvironmentService` | Writes environment changes back to Git                         |
 | `GitService`, `GitRepositoryLocks` | Clone/update/push repositories; per-repo locking       |
 | `YqService`                | In-place YAML edits by shelling out to the `yq` binary         |
+| `SopsService`              | Decrypts SOPS-encrypted cloud passport creds in memory with the `sops` binary |
 
 ### Tests
 
@@ -110,10 +116,11 @@ All paths below are relative to `envgene-inventory-service/src/main/java/org/qub
 |----------------------------------------|--------------------------------------------|
 | `org.qubership.InventoryServiceRestTest` | REST integration (`@QuarkusTest`, `@TestTransaction`) |
 | `org.qubership.EffectiveSetRestTest`   | Effective set REST integration             |
+| `EncryptedCloudPassportRestTest`       | SOPS-encrypted cloud passport, REST integration |
 | `UpdateEnvironmentServiceTest`         | Git file writes (`@QuarkusComponentTest`)  |
 | `CloudPassportLoaderTest`, `GitServiceTest` | Loader unit tests                     |
 
-- Test data: `src/test/resources/gitrepo_with_cloudpassports/`.
+- Test data: `src/test/resources/gitrepo_with_cloudpassports/`, SOPS-encrypted: `gitrepo_with_encrypted_cloudpassports/`.
 - `GitService` is replaced by `MockGitService` / `@InjectMock` — it copies a folder from `src/test/resources/` instead of cloning.
 
 ### Paramsets — rules that are easy to get wrong

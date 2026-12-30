@@ -1,0 +1,10 @@
+customerName: Solar System
+name: encrypted
+type: project
+clusterPlatform: k8s
+repositories:
+  - type: envgeneInstance
+    url: gitrepo_with_encrypted_cloudpassports
+    token: encrypted-envgene-token
+    branch: main
+    region: cn

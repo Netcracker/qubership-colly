@@ -15,6 +15,12 @@ colly:
     #     token: ghp_token_for_cn
     #   - region: mb
     #     token: ghp_token_for_mb
+    # age private key to decrypt SOPS-encrypted Cloud Passport creds, not needed for plaintext repositories
+    agePrivateKey: ""
+    # A list is accepted too, for key rotation:
+    # agePrivateKey:
+    #   - <old age private key>
+    #   - <new age private key>
     cronSchedule: 0 0/2 * * * ?
     cloudCoreSupport: false
     idp:

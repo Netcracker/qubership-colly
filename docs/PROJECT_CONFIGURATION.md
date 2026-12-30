@@ -45,6 +45,9 @@ Repositories containing Cloud Passport configurations for environments.
 | `token`  | String | No       | Authentication token for private repositories                              |
 | `region` | String | No       | Geographic region identifier (e.g., `us-east-1`, `eu-west-1`, `cn`, `mb`)  |
 
+The repository can be encrypted with SOPS, see
+[Encrypted Instance Repositories](CONFIGURATION.md#encrypted-instance-repositories).
+
 #### 2. EnvGene Template Repository (`envgeneTemplate`)
 
 Template repositories for environment generation.

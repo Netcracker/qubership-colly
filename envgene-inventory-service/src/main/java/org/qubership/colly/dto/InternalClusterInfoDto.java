@@ -21,7 +21,7 @@ public record InternalClusterInfoDto(
         String name,
 
         @Schema(
-                description = "Service account token for accessing the cluster API",
+                description = "Service account token for accessing the cluster API. Empty if the creds of the cluster cannot be decrypted",
                 examples = "eyJhbGciOiJSUzI1NiIsImtpZCI6Ik...",
                 required = true
         )
