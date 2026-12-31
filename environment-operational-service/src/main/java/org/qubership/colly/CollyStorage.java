@@ -23,10 +23,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class CollyStorage {
@@ -148,16 +151,13 @@ public class CollyStorage {
     public List<EnvironmentDTO> getEnvironments() {
         List<ClusterInfo> clusterInfos = envgeneInventoryServiceRest.getClusterInfos();
 
-        List<Environment> operationalEnvironments = environmentRepository.findAll();
+        Map<String, Environment> operationalEnvironments = environmentRepository.findAll().stream()
+                .collect(Collectors.toMap(Environment::getId, Function.identity(), (first, second) -> first));
         List<EnvironmentDTO> result = new ArrayList<>();
 
         for (ClusterInfo clusterInfo : clusterInfos) {
             for (CloudPassportEnvironment inventoryEnv : clusterInfo.environments()) {
-                Environment operationalEnv = operationalEnvironments.stream()
-                        .filter(env -> env.getName().equals(inventoryEnv.name()) &&
-                                clusterInfo.id().equals(env.getClusterId()))
-                        .findFirst()
-                        .orElse(null);
+                Environment operationalEnv = operationalEnvironments.get(inventoryEnv.id());
                 if (operationalEnv == null) {
                     Log.error("Inconsistent state: envgene-inventory-storage has environment: " + inventoryEnv.name() + " in cluster: " + clusterInfo.name() + " but environment-operational-service does not have it");
                     continue;
